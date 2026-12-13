@@ -303,36 +303,29 @@
 
     async function loadFacultyAssignments() {
       try {
-        const res = await api.get('/api/faculty/me/assignments').catch(async () => {
-          // Fallback to my subjects
-          const subRes = await api.get('/api/faculty/me/subjects').catch(() => ({ subjects: [] }));
-          return { assignments: subRes.subjects || [] };
-        });
-
+        const res = await api.get('/api/teaching-assignments/me');
         assignmentsList = res.assignments || [];
         const sel = document.getElementById('select-assignment');
-
         if (assignmentsList.length === 0) {
-          sel.innerHTML = '<option value="">No teaching assignments found. Contact administrator.</option>';
-          showAlert('You have not been assigned any subjects yet. Materials can only be uploaded for assigned subjects.', 'danger');
+          sel.innerHTML = '<option value="">No active teaching assignments found. Contact administrator.</option>';
+          showAlert('You have no active teaching assignments. Materials can only be uploaded for assigned subjects.', 'danger');
           document.getElementById('btn-submit').disabled = true;
           return;
         }
-
         sel.innerHTML = '<option value="">Select an assigned subject & class</option>';
         assignmentsList.forEach((a, idx) => {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          const subName = a.subjectName || (a.subjectId && a.subjectId.subjectName) || 'Subject';
-          const subCode = a.subjectCode || (a.subjectId && a.subjectId.subjectCode) || '';
-          const sem = a.semester || (a.semesterId && a.semesterId.semesterNumber) || '';
-          const sec = a.section ? `Sec ${a.section}` : '';
-          opt.textContent = `${subName} (${subCode}) — Sem ${sem} ${sec}`;
+          const opt = document.createElement('option'); opt.value = idx;
+          const subject = a.subjectId || {}, semester = a.semesterId || {};
+          const name = subject.subject_name || subject.subjectName || a.subjectName || 'Subject';
+          const code = subject.subject_code || subject.subjectCode || a.subjectCode || '';
+          const sem = semester.semester_number || semester.semesterNumber || a.semester || '';
+          opt.textContent = `${name} (${code}) — Sem ${sem} ${a.section ? `Sec ${a.section}` : ''}`;
           sel.appendChild(opt);
         });
       } catch (err) {
         console.error('Error loading assignments:', err);
-        showAlert('Could not retrieve your teaching assignments.', 'danger');
+        showAlert(err.message || 'Could not retrieve your teaching assignments.', 'danger');
+        document.getElementById('btn-submit').disabled = true;
       }
     }
 
@@ -348,10 +341,11 @@
       const a = assignmentsList[Number(idx)];
       if (!a) return;
 
-      document.getElementById('ctx-program').textContent = a.programName || a.program || (a.programId && a.programId.name) || 'B.Tech';
-      document.getElementById('ctx-branch').textContent = a.branchName || a.branch || (a.branchId && a.branchId.name) || 'CSE';
-      document.getElementById('ctx-ay').textContent = a.academicYearName || a.academicYear || (a.academicYearId && a.academicYearId.name) || '2026-2027';
-      document.getElementById('ctx-semester').textContent = `Semester ${a.semester || (a.semesterId && a.semesterId.semesterNumber) || '3'}`;
+      document.getElementById('ctx-program').textContent = a.programName || a.program || (a.programId && a.programId.name) || '—';
+      document.getElementById('ctx-branch').textContent = a.branchName || a.branch || (a.branchId && a.branchId.name) || '—';
+      document.getElementById('ctx-ay').textContent = a.academicYearName || a.academicYear || (a.academicYearId && a.academicYearId.name) || '—';
+      const semester = a.semesterId || {};
+      document.getElementById('ctx-semester').textContent = `Semester ${a.semester || semester.semester_number || semester.semesterNumber || '—'}`;
       ctxBox.style.display = 'block';
     }
 
@@ -399,7 +393,7 @@
     function processSelectedFile(file) {
       hideAlert();
       // 1. File size check (25MB limit)
-      if (file.size > 25 * 1024 * 1024) {
+      if (file.size < 1 || file.size > 25 * 1024 * 1024) {
         showAlert('File exceeds maximum allowable limit of 25MB.', 'danger');
         return;
       }
@@ -442,28 +436,25 @@
           throw new Error('Please upload a file or provide a resource link.');
         }
 
-        // Prepare payload
+        const refId = value => value && typeof value === 'object' ? (value.id || value._id || '') : (value || '');
         const payload = {
-          programId: a.programId ? (a.programId._id || a.programId) : 'prog_btech',
-          branchId: a.branchId ? (a.branchId._id || a.branchId) : 'branch_cse',
-          academicYearId: a.academicYearId ? (a.academicYearId._id || a.academicYearId) : 'ay_2026_2027',
-          semesterId: a.semesterId ? (a.semesterId._id || a.semesterId) : 'sem_3',
-          subjectId: a.subjectId ? (a.subjectId._id || a.subjectId) : (a._id || 'sub_cs301'),
-          title,
-          description,
-          materialType,
-          unitId: unitId || 'General',
-          visibility,
-          fileUrl: externalUrl || (selectedFile ? `https://storage.kist.ac.in/materials/${selectedFile.name}` : '')
+          programId: refId(a.programId), branchId: refId(a.branchId), academicYearId: refId(a.academicYearId),
+          semesterId: refId(a.semesterId), subjectId: refId(a.subjectId),
+          teachingAssignmentId: refId(a.id || a._id || a.assignmentId),
+          title, description, materialType, unitId: unitId || 'General', visibility
         };
-
+        const requiredRefs = ['programId','branchId','academicYearId','semesterId','subjectId','teachingAssignmentId'];
+        if (requiredRefs.some(key => !payload[key])) throw new Error('The selected teaching assignment is missing required academic IDs. Contact the administrator.');
+        let uploadBody;
         if (selectedFile) {
-          payload.fileName = selectedFile.name;
-          payload.fileSize = selectedFile.size;
-          payload.mimeType = selectedFile.type || 'application/octet-stream';
+          uploadBody = new FormData();
+          Object.entries(payload).forEach(([key,value]) => uploadBody.append(key,String(value)));
+          uploadBody.append('file',selectedFile,selectedFile.name);
+        } else {
+          if (!externalUrl) throw new Error('Please provide an HTTPS resource link.');
+          uploadBody = { ...payload, fileUrl: externalUrl };
         }
-
-        const res = await api.post('/api/study-materials', payload);
+        const res = await api.post('/api/study-materials', uploadBody);
         showAlert(res.message || 'Study material uploaded successfully!', 'success');
 
         setTimeout(() => {

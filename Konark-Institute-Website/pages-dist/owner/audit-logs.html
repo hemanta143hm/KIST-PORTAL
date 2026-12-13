@@ -340,8 +340,8 @@
     }
 
     function exportAuditLogs() {
-      const token = window.auth.getToken();
-      window.location.href = `/api/owner/export/audit-logs?token=${token}`;
+      api.download('/api/owner/export/audit-logs', 'kist-audit-logs.csv')
+        .catch(err => alert(err.message || 'Audit-log export failed.'));
     }
   </script>
 </body>

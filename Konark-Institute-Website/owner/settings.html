@@ -414,8 +414,8 @@
     }
 
     function exportData(dataset) {
-      const token = window.auth.getToken();
-      window.location.href = `/api/owner/export/${dataset}?token=${token}`;
+      api.download(`/api/owner/export/${encodeURIComponent(dataset)}`, `kist-${dataset}.csv`)
+        .catch(err => alert(err.message || 'Export failed.'));
     }
 
     function cancelSelection(assetType) {

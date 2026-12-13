@@ -358,7 +358,8 @@
     }
 
     function openDownload(id) {
-      window.open(`/api/study-materials/${id}/download`, '_blank');
+      api.download(`/api/study-materials/${encodeURIComponent(id)}/download`, `study-material-${id}`)
+        .catch(err => alert(err.message || 'Unable to download this material.'));
     }
 
     function debounce(fn, wait) {

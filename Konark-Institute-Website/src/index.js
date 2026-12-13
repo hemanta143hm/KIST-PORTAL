@@ -30,6 +30,7 @@ export default {
       'Vary': 'Origin',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-kist-token',
+      'Access-Control-Expose-Headers': 'Content-Disposition',
       'Access-Control-Max-Age': '86400',
     };
     if (requestOrigin && originAllowed) corsHeaders['Access-Control-Allow-Origin'] = requestOrigin;
@@ -127,7 +128,7 @@ export default {
         // Check service configuration before looking up the account. Otherwise
         // the 503 response for a real account and 200 response for an unknown
         // account would disclose whether the identifier exists.
-        if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !env.APP_URL) {
+        if (!env.RESEND_API_KEY || !env.EMAIL_FROM || env.EMAIL_FROM.includes('YOUR_VERIFIED_DOMAIN') || !env.APP_URL) {
           return jsonResponse({success:false,message:'Password recovery is temporarily unavailable. Please contact the college administrator.'},503,corsHeaders);
         }
         const user = await env.DB.prepare("SELECT id,user_id,name,email,role,status FROM d1_user WHERE (lower(email)=lower(?) OR upper(user_id)=upper(?)) AND role IN ('STUDENT','TEACHER') LIMIT 1").bind(identifier,identifier).first();
@@ -540,7 +541,7 @@ export default {
         const ownerWrite=['POST','PUT','PATCH','DELETE'].includes(request.method)||(request.method==='GET'&&(key==='stats'||key!=='me'));
         if(ownerWrite&&authUser.role!=='OWNER')return jsonResponse({success:false,message:'Owner authorization required.'},403,corsHeaders);
         if(request.method==='GET'&&key==='me'){
-          if(authUser.role!=='TEACHER')return jsonResponse({success:false,message:'Teacher authorization required.'},403,corsHeaders);
+          if(!['TEACHER','FACULTY'].includes(authUser.role))return jsonResponse({success:false,message:'Teacher/Faculty authorization required.'},403,corsHeaders);
           const f=await env.DB.prepare('SELECT id FROM d1_faculty WHERE user_id=? OR id=? LIMIT 1').bind(authUser.userId,authUser.userId).first();
           if(!f)return jsonResponse({success:true,count:0,assignments:[]},200,corsHeaders);
           const {results=[]}=await env.DB.prepare("SELECT * FROM d1_teaching_assignment WHERE faculty_id=? AND status='ACTIVE' ORDER BY created_at DESC").bind(f.id).all();
@@ -1200,6 +1201,70 @@ export default {
       if (step11Response) return step11Response;
       const step12Response = await handleStep12({ request, env, path, url, corsHeaders, verifyAuthToken });
       if (step12Response) return step12Response;
+
+      // Owner-only settings, audit-log listing and CSV exports.
+      if (path === '/api/owner/settings' && ['GET', 'PUT'].includes(request.method)) {
+        const authUser = await verifyAuthToken(request.headers.get('Authorization'), env);
+        if (!authUser) return jsonResponse({success:false,message:'Unauthorized.'},401,corsHeaders);
+        if (authUser.role !== 'OWNER') return jsonResponse({success:false,message:'Owner authorization required.'},403,corsHeaders);
+        const fields={institutionName:['institution_name',200],affiliation:['affiliation',200],contactEmail:['contact_email',254],contactPhone:['contact_phone',30],academicSession:['academic_session',40]};
+        if(request.method==='GET'){
+          const {results=[]}=await env.DB.prepare('SELECT setting_key,setting_value FROM d1_portal_settings').all();
+          const saved=Object.fromEntries(results.map(row=>[row.setting_key,row.setting_value]));
+          return jsonResponse({success:true,data:{institutionName:saved.institution_name||'',affiliation:saved.affiliation||'',contactEmail:saved.contact_email||'',contactPhone:saved.contact_phone||'',academicSession:saved.academic_session||''}},200,corsHeaders);
+        }
+        const body=await request.json(),values=[];
+        for(const [field,[key,max]] of Object.entries(fields)){
+          const value=String(body[field]??'').trim();
+          if(value.length>max)return jsonResponse({success:false,message:`Invalid ${field}.`},400,corsHeaders);
+          if(field==='contactEmail'&&value&&!/^\S+@\S+\.\S+$/.test(value))return jsonResponse({success:false,message:'Enter a valid contact email address.'},400,corsHeaders);
+          values.push([key,value]);
+        }
+        const now=new Date().toISOString();
+        await env.DB.batch(values.map(([key,value])=>env.DB.prepare('INSERT INTO d1_portal_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=excluded.updated_at').bind(key,value,authUser.userId,now)));
+        return jsonResponse({success:true,message:'Portal settings updated.',data:body},200,corsHeaders);
+      }
+      if(path==='/api/owner/audit-logs'&&request.method==='GET'){
+        const authUser=await verifyAuthToken(request.headers.get('Authorization'),env);
+        if(!authUser)return jsonResponse({success:false,message:'Unauthorized.'},401,corsHeaders);
+        if(authUser.role!=='OWNER')return jsonResponse({success:false,message:'Owner authorization required.'},403,corsHeaders);
+        const q=url.searchParams,page=Math.max(1,Number(q.get('page')||1)||1),limit=Math.min(100,Math.max(1,Number(q.get('limit')||25)||25)),where=[],args=[];
+        if(q.get('module')){where.push('module=?');args.push(q.get('module').slice(0,80));}
+        if(q.get('action')){where.push('action=?');args.push(q.get('action').slice(0,80));}
+        if(q.get('actorRole')){where.push('actor_role=?');args.push(q.get('actorRole').toUpperCase().slice(0,40));}
+        if(q.get('search')){where.push('(lower(log_id) LIKE ? OR lower(actor_name) LIKE ? OR lower(actor_user_id) LIKE ? OR lower(description) LIKE ? OR lower(entity_type) LIKE ? OR lower(entity_id) LIKE ?)');const term=`%${q.get('search').toLowerCase().slice(0,100)}%`;args.push(term,term,term,term,term,term);}
+        const clause=where.length?` WHERE ${where.join(' AND ')}`:'';
+        const total=Number((await env.DB.prepare(`SELECT COUNT(*) AS total FROM d1_audit_log${clause}`).bind(...args).first())?.total||0);
+        const {results=[]}=await env.DB.prepare(`SELECT * FROM d1_audit_log${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...args,limit,(page-1)*limit).all();
+        const data=results.map(row=>{let metadata={};try{metadata=row.metadata?JSON.parse(row.metadata):{};}catch(_){metadata={raw:row.metadata};}return {logId:row.log_id,createdAt:row.created_at,actorName:row.actor_name,actorUserId:row.actor_user_id,actorRole:row.actor_role,module:row.module,action:row.action,description:row.description,entityType:row.entity_type,entityId:row.entity_id,ipAddress:row.ip_address,userAgent:row.user_agent,metadata};});
+        return jsonResponse({success:true,data,pagination:{page,limit,total,totalPages:Math.max(1,Math.ceil(total/limit))}},200,corsHeaders);
+      }
+      const ownerExportMatch=path.match(/^\/api\/owner\/export\/([a-z-]+)$/);
+      if(ownerExportMatch&&request.method==='GET'){
+        const authUser=await verifyAuthToken(request.headers.get('Authorization'),env);
+        if(!authUser)return jsonResponse({success:false,message:'Unauthorized.'},401,corsHeaders);
+        if(authUser.role!=='OWNER')return jsonResponse({success:false,message:'Owner authorization required.'},403,corsHeaders);
+        const exports={
+          students:['d1_student',['student_id','admission_number','roll_number','name','email','phone','program','branch','academic_year_id','current_semester','section','student_status','created_at']],
+          faculty:['d1_faculty',['faculty_id','employee_id','name','email','phone','designation','department','branch','status','created_at']],
+          attendance:['d1_attendance',['attendance_id','student_id','faculty_id','subject_id','academic_year_id','semester_id','attendance_date','status','remarks','created_at']],
+          results:['d1_semester_result',['result_id','student_id','academic_year_id','semester_id','examination_id','total_credits','earned_credits','total_marks','maximum_marks','percentage','sgpa','result_status','publication_status','published_at']],
+          library:['d1_library_transaction',['transaction_id','book_id','user_id','student_id','faculty_id','issue_date','due_date','return_date','fine_amount','fine_paid','status']],
+          placements:['d1_placement_application',['application_id','drive_id','student_id','user_id','status','resume_url','remarks','applied_at']],
+          scholarships:['d1_scholarship_application',['application_id','scholarship_id','student_id','user_id','status','remarks','reviewed_by','submitted_at','reviewed_at']],
+          events:['d1_event_registration',['registration_id','event_id','user_id','student_id','faculty_id','role','status','registered_at']],
+          'audit-logs':['d1_audit_log',['log_id','actor_user_id','actor_role','actor_name','action','module','entity_type','entity_id','description','ip_address','user_agent','metadata','created_at']]
+        };
+        const dataset=ownerExportMatch[1],config=exports[dataset];
+        if(!config)return jsonResponse({success:false,message:'Unknown export dataset.'},404,corsHeaders);
+        const [table,columns]=config;
+        const {results=[]}=await env.DB.prepare(`SELECT ${columns.join(',')} FROM ${table} ORDER BY created_at DESC LIMIT 10000`).all();
+        const cell=value=>{let text=value==null?'':(typeof value==='object'?JSON.stringify(value):String(value));if(/^[=+\-@\t\r]/.test(text))text="'"+text;return `"${text.replace(/"/g,'""')}"`;};
+        const csv=[columns.join(','),...results.map(row=>columns.map(column=>cell(row[column])).join(','))].join('\r\n');
+        const headers=new Headers(corsHeaders);headers.set('Content-Type','text/csv; charset=utf-8');
+        headers.set('Content-Disposition',`attachment; filename="kist-${dataset}-${new Date().toISOString().slice(0,10)}.csv"`);headers.set('Cache-Control','private, no-store');
+        return new Response('\uFEFF'+csv,{status:200,headers});
+      }
 
       // 5. Google Drive Academic Files API (real OAuth-backed upload/download)
       if (path === '/api/drive/upload' && request.method === 'POST') {
