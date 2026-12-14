@@ -258,6 +258,9 @@
     function renderControls(d) {
       const actions = document.getElementById('facultyActions');
       actions.innerHTML = '';
+      // Closed discussions cannot accept replies; reopening restores the composer.
+      document.getElementById('composerSection').style.display =
+        d.status === 'CLOSED' ? 'none' : '';
 
       if (d.status === 'ARCHIVED') {
         document.getElementById('composerSection').innerHTML = `
@@ -368,5 +371,6 @@
 
     loadThread();
   </script>
+  <script src="../scripts/app.js"></script>
 </body>
 </html>

@@ -262,6 +262,9 @@
     function renderControls(d) {
       const actions = document.getElementById('threadActions');
       actions.innerHTML = '';
+      // Closed discussions cannot accept replies; reopening restores the composer.
+      document.getElementById('composerSection').style.display =
+        d.status === 'CLOSED' ? 'none' : '';
 
       if (d.status === 'ARCHIVED') {
         document.getElementById('composerSection').innerHTML = `

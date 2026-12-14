@@ -1304,7 +1304,7 @@ export default {
         let subjects = [];
         if (student.program_id && student.branch_id && student.resolved_semester_id) {
           const result = await env.DB.prepare(`
-            SELECT subject_code AS subjectCode,
+            SELECT id, subject_id AS subjectId, subject_code AS subjectCode,
                    subject_name AS subjectName,
                    short_name AS shortName,
                    subject_type AS subjectType,
@@ -1347,7 +1347,8 @@ export default {
             curriculumVersion: curriculum?.version || null
           },
           count: subjects.length,
-          subjects
+          subjects,
+          data: subjects
         }, 200, corsHeaders);
       }
 

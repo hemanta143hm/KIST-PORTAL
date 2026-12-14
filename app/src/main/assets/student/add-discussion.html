@@ -189,6 +189,7 @@
     </main>
   </div>
 
+  <script src="../config/api-config.js"></script>
   <script>
     const token = localStorage.getItem('token');
     if (!token) window.location.href = '../login.html';
@@ -203,8 +204,8 @@
         });
         const profileData = await profileRes.json();
         
-        if (profileRes.ok && profileData.data) {
-          currentStudent = profileData.data;
+        if (profileRes.ok && (profileData.student || profileData.data)) {
+          currentStudent = profileData.student || profileData.data;
           document.getElementById('txtProgram').innerText = currentStudent.program || 'B.Tech';
           document.getElementById('txtBranch').innerText = currentStudent.branch || '-';
           document.getElementById('txtSemester').innerText = `Semester ${currentStudent.currentSemester || 1}`;
@@ -212,27 +213,29 @@
         }
 
         // Fetch subjects
-        const subjectsRes = await fetch('/api/subjects', {
+        const subjectsRes = await fetch('/api/students/me/subjects', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         const subjectsData = await subjectsRes.json();
-        
-        const select = document.getElementById('subjectSelect');
-        if (subjectsRes.ok && Array.isArray(subjectsData.data)) {
-          let list = subjectsData.data;
-          if (currentStudent && currentStudent.branchId) {
-            // Filter by branch if matching
-            const branchMatches = list.filter(s => s.branchId === currentStudent.branchId || (s.branch && s.branch === currentStudent.branch));
-            if (branchMatches.length > 0) list = branchMatches;
-          }
-
-          list.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s._id || s.subjectId;
-            opt.text = `${s.subjectCode ? '[' + s.subjectCode + '] ' : ''}${s.subjectName || s.name}`;
-            select.appendChild(opt);
-          });
+        if (!subjectsRes.ok) {
+          throw new Error(subjectsData.message || 'Unable to load enrolled subjects.');
         }
+
+        const select = document.getElementById('subjectSelect');
+        const list = Array.isArray(subjectsData.subjects)
+          ? subjectsData.subjects
+          : (Array.isArray(subjectsData.data) ? subjectsData.data : []);
+
+        if (!list.length) {
+          throw new Error('No active subjects found for your current semester. Please contact your college administrator.');
+        }
+
+        list.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id || s._id;
+          opt.textContent = `${s.subjectCode ? '[' + s.subjectCode + '] ' : ''}${s.subjectName || s.name || 'Subject'}`;
+          select.appendChild(opt);
+        });
       } catch (err) {
         console.error('Initialization error:', err);
       }
@@ -276,7 +279,10 @@
         alertBox.innerText = 'Discussion submitted successfully! Redirecting...';
 
         setTimeout(() => {
-          window.location.href = `discussion-details.html?id=${result.data.discussionId || result.data._id}`;
+          const discussion = result.data || result.discussion;
+          const discussionId = discussion && (discussion.discussionId || discussion._id || discussion.id);
+          if (!discussionId) throw new Error('Discussion created, but its ID was not returned.');
+          window.location.href = `discussion-details.html?id=${encodeURIComponent(discussionId)}`;
         }, 1200);
 
       } catch (err) {
@@ -296,5 +302,6 @@
 
     initialize();
   </script>
+  <script src="../scripts/app.js"></script>
 </body>
 </html>
