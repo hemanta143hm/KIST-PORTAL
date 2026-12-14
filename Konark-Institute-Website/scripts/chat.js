@@ -539,19 +539,30 @@
   }
 
   function updatePresenceUI(users) {
+    const safeUsers = Array.isArray(users) ? users : [];
     const countEl = document.getElementById('chat-online-count');
     const listEl = document.getElementById('chat-online-users-list');
-    if (countEl) countEl.textContent = users.length;
+
+    if (countEl) countEl.textContent = String(safeUsers.length);
     if (!listEl) return;
 
-    listEl.innerHTML = users.map((u) => {
-      const icon = u.role === 'OWNER' ? '🛡️' : (u.role === 'TEACHER' || u.role === 'FACULTY' ? '👨‍🏫' : '🎓');
+    if (safeUsers.length === 0) {
+      listEl.innerHTML = '<div style="padding:0.6rem;color:var(--text-muted);font-size:0.8rem;">No users online right now.</div>';
+      return;
+    }
+
+    listEl.innerHTML = safeUsers.map((u) => {
+      const role = String(u.role || 'USER').toUpperCase();
+      const icon = role === 'OWNER' || role === 'ADMIN'
+        ? '🛡️'
+        : (role === 'TEACHER' || role === 'FACULTY' ? '👨‍🏫' : '🎓');
+      const name = escapeHtml(String(u.name || u.displayName || 'Campus user'));
       return `
         <div class="chat-online-user-item">
           <span>${icon}</span>
           <div style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-            <span style="font-weight: 600; font-size: 0.8125rem;">${escapeHtml(u.name)}</span>
-            <span style="font-size: 0.7rem; color: var(--text-muted); display: block;">${u.role}</span>
+            <span style="font-weight: 600; font-size: 0.8125rem;">${name}</span>
+            <span style="font-size: 0.7rem; color: var(--text-muted); display: block;">${escapeHtml(role)}</span>
           </div>
           <span class="kist-online-beacon"></span>
         </div>
@@ -578,21 +589,35 @@
   }
 
   async function pollOnlineUsers() {
+    const countEl = document.getElementById('chat-online-count');
+    const listEl = document.getElementById('chat-online-users-list');
+
     try {
       const token = localStorage.getItem('kist_portal_token') ||
         localStorage.getItem('kist_token') || '';
+
+      if (!token) throw new Error('Login session not found.');
+
       const res = await fetch('/api/chat/online', {
-        headers: { 'Authorization': token ? `Bearer ${token}` : '' },
+        headers: { 'Authorization': `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (data.success) {
-        const users = Array.isArray(data.onlineUsers)
-          ? data.onlineUsers
-          : (Array.isArray(data.users) ? data.users : []);
-        updatePresenceUI(users);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success || data.presenceAvailable === false) {
+        throw new Error(data.message || `Online list unavailable (HTTP ${res.status}).`);
       }
+
+      const users = Array.isArray(data.onlineUsers)
+        ? data.onlineUsers
+        : (Array.isArray(data.users) ? data.users : []);
+
+      updatePresenceUI(users);
     } catch (e) {
-      // ignore
+      if (countEl) countEl.textContent = '—';
+      if (listEl) {
+        listEl.innerHTML = '<div style="padding:0.6rem;color:var(--text-muted);font-size:0.8rem;">Online list temporarily unavailable. Please try again.</div>';
+      }
+      console.warn('Could not load online users:', e.message || e);
     }
   }
 
