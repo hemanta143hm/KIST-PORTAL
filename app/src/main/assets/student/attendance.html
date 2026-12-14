@@ -389,13 +389,15 @@
     </main>
   </div>
 
+  <script src="../config/api-config.js"></script>
   <script src="../scripts/auth.js"></script>
   <script>
-    const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-    const userRole = localStorage.getItem('userRole') || sessionStorage.getItem('userRole');
+    const token = window.auth && window.auth.getToken();
+    const currentUser = window.auth && window.auth.getCurrentUser();
+    const userRole = window.auth && window.auth.getUserRole();
 
-    if (!token || userRole !== 'STUDENT') {
-      window.location.href = '../login.html';
+    if (!token || !currentUser || userRole !== 'STUDENT') {
+      window.location.replace('../login.html');
     }
 
     const userName = localStorage.getItem('userName') || 'Student';
@@ -478,13 +480,68 @@
     // Load Overall Summary & Subjects
     async function loadAttendanceSummary() {
       try {
-        const res = await fetch('/api/students/me/attendance', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const json = await res.json();
-        if (!json.success) throw new Error(json.message || 'Failed to fetch attendance summary.');
+        let page = 1;
+        let json;
+        const attendanceRows = [];
+        do {
+          const res = await fetch(`/api/attendance/me?limit=100&page=${page}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          json = await res.json();
+          if (!res.ok || !json.success) throw new Error(json.message || 'Failed to fetch attendance summary.');
+          attendanceRows.push(...(Array.isArray(json.attendance) ? json.attendance : []));
+          page++;
+        } while (page <= (Number(json.totalPages) || 1));
+        const subjectsMap = new Map();
+        let attendedClasses = 0;
+        let missedClasses = 0;
+        let excusedClasses = 0;
 
-        const data = json.data;
+        attendanceRows.forEach(row => {
+          const status = String(row.status || '').toUpperCase();
+          if (status === 'PRESENT' || status === 'LATE') attendedClasses++;
+          else if (status === 'ABSENT') missedClasses++;
+          else if (status === 'EXCUSED' || status === 'LEAVE') excusedClasses++;
+
+          const key = row.subject_id || row.subject_code || 'unknown';
+          if (!subjectsMap.has(key)) {
+            subjectsMap.set(key, {
+              subjectId: row.subject_id || '',
+              subjectName: row.subject_name || 'Subject',
+              subjectCode: row.subject_code || '',
+              totalClassesHeld: 0,
+              attendedClasses: 0,
+              missedClasses: 0,
+              excusedClasses: 0
+            });
+          }
+          const subject = subjectsMap.get(key);
+          subject.totalClassesHeld++;
+          if (status === 'PRESENT' || status === 'LATE') subject.attendedClasses++;
+          else if (status === 'ABSENT') subject.missedClasses++;
+          else if (status === 'EXCUSED' || status === 'LEAVE') subject.excusedClasses++;
+        });
+
+        const countableClasses = attendedClasses + missedClasses;
+        const overallPercentage = countableClasses
+          ? (attendedClasses / countableClasses) * 100
+          : 0;
+        const threshold = 75;
+        const data = {
+          overallPercentage,
+          totalClassesHeld: attendanceRows.length,
+          attendedClasses,
+          missedClasses,
+          excusedClasses,
+          threshold,
+          isLowAttendance: countableClasses > 0 && overallPercentage < threshold,
+          subjects: Array.from(subjectsMap.values()).map(subject => ({
+            ...subject,
+            percentage: (subject.attendedClasses + subject.missedClasses)
+              ? (subject.attendedClasses / (subject.attendedClasses + subject.missedClasses)) * 100
+              : 0
+          }))
+        };
 
         // KPI values
         kpiOverallPct.textContent = `${data.overallPercentage.toFixed(2)}%`;
@@ -587,23 +644,42 @@
         </tr>
       `;
 
-      let url = '/api/students/me/attendance/history?';
-      const params = [];
-      if (filterSubject.value) params.push(`subjectId=${filterSubject.value}`);
-      if (filterStatus.value) params.push(`status=${filterStatus.value}`);
-      if (filterYear.value) params.push(`year=${filterYear.value}`);
-      if (filterMonth.value) params.push(`month=${filterMonth.value}`);
-
-      url += params.join('&');
-
       try {
-        const res = await fetch(url, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const json = await res.json();
-        if (!json.success) throw new Error(json.message || 'Failed to load records.');
+        let page = 1;
+        let json;
+        const attendanceRows = [];
+        do {
+          const res = await fetch(`/api/attendance/me?limit=100&page=${page}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          json = await res.json();
+          if (!res.ok || !json.success) throw new Error(json.message || 'Failed to load records.');
+          attendanceRows.push(...(Array.isArray(json.attendance) ? json.attendance : []));
+          page++;
+        } while (page <= (Number(json.totalPages) || 1));
 
-        const records = json.data || [];
+        let records = attendanceRows.map(row => ({
+          ...row,
+          attendanceDate: row.attendance_date,
+          subject: {
+            subjectName: row.subject_name || 'Subject',
+            subjectCode: row.subject_code || ''
+          },
+          facultyName: row.faculty_name || 'Faculty Member'
+        }));
+
+        if (filterSubject.value) {
+          records = records.filter(row => String(row.subject_id || '') === filterSubject.value);
+        }
+        if (filterStatus.value) {
+          records = records.filter(row => String(row.status || '').toUpperCase() === filterStatus.value);
+        }
+        if (filterYear.value) {
+          records = records.filter(row => String(row.attendanceDate || '').slice(0, 4) === filterYear.value);
+        }
+        if (filterMonth.value) {
+          records = records.filter(row => String(row.attendanceDate || '').slice(5, 7) === filterMonth.value);
+        }
         badgeRecordsCount.textContent = `${records.length} Records`;
 
         if (records.length === 0) {

@@ -17,8 +17,13 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val workerApiUrl = providers.gradleProperty("KIST_WORKER_API_URL").orElse(providers.environmentVariable("KIST_WORKER_API_URL")).getOrElse("")
-    if (workerApiUrl.isNotBlank() && !workerApiUrl.startsWith("https://")) {
+    val configuredWorkerApiUrl = providers.gradleProperty("KIST_WORKER_API_URL")
+      .orElse(providers.environmentVariable("KIST_WORKER_API_URL"))
+      .orNull
+    val workerApiUrl = configuredWorkerApiUrl?.takeIf { it.isNotBlank() }
+      ?: "https://kist-college-portal.malikhemanta297.workers.dev"
+
+    if (!workerApiUrl.startsWith("https://")) {
       throw GradleException("KIST_WORKER_API_URL must be an HTTPS Cloudflare Worker URL")
     }
     buildConfigField("String", "KIST_WORKER_API_URL", "\"${workerApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

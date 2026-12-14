@@ -24,18 +24,9 @@ const PRODUCTION_API_URL = (() => {
 
 const API_CONFIG = {
   // Base URL for API calls. Only a configured Cloudflare Worker URL is accepted.
-  baseUrl: (() => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const customUrl = localStorage.getItem('kist_api_base_url');
-        if (customUrl && customUrl.trim()) return customUrl.trim().replace(/\/$/, '');
-      }
-    } catch (e) {}
-
-    // Never send API requests to a Pages or file:// origin by assumption.
-    // Configure KIST_WORKER_API_URL in the Android Gradle build or KIST_API_BASE_URL on Pages.
-    return PRODUCTION_API_URL;
-  })(),
+  // Use the resolved URL: native Android config first, then explicit web config,
+  // then the optional localStorage override. Do not let localStorage override native config.
+  baseUrl: PRODUCTION_API_URL,
   tokenKey: 'kist_portal_token',
   userKey: 'kist_portal_user',
 };
@@ -165,6 +156,7 @@ const api = {
       return data;
     } catch (networkError) {
       if (timeoutId) clearTimeout(timeoutId);
+      const allowOfflineDemo = typeof window !== 'undefined' && window.KIST_ALLOW_OFFLINE_DEMO === true;
 
       if (networkError.name === 'AbortError') {
         const timeoutErr = new Error('The server is taking longer than usual to wake up (Render cold start). Please retry in a few moments.');
@@ -174,6 +166,7 @@ const api = {
       // If server is unreachable (e.g. static file browsing or offline emulator),
       // provide seamless client-side verification for Phase 1 demo
       if (
+        allowOfflineDemo &&
         endpoint === '/api/auth/login' &&
         (networkError.name === 'TypeError' || networkError.message.includes('fetch') || networkError.message.includes('NetworkError'))
       ) {
@@ -183,6 +176,7 @@ const api = {
       }
 
       if (
+        allowOfflineDemo &&
         endpoint === '/api/auth/me' &&
         (networkError.name === 'TypeError' || networkError.message.includes('fetch'))
       ) {
@@ -194,6 +188,7 @@ const api = {
 
       // Handle Student API endpoints fallback for static / offline preview
       if (
+        allowOfflineDemo &&
         endpoint.startsWith('/api/students') &&
         (networkError.name === 'TypeError' || networkError.message.includes('fetch') || networkError.message.includes('NetworkError'))
       ) {
@@ -203,6 +198,7 @@ const api = {
 
       // Handle Academic API endpoints fallback for static / offline preview (Phase 4)
       if (
+        allowOfflineDemo &&
         (endpoint.startsWith('/api/programs') || endpoint.startsWith('/api/departments') || endpoint.startsWith('/api/branches')) &&
         (networkError.name === 'TypeError' || networkError.message.includes('fetch') || networkError.message.includes('NetworkError'))
       ) {
@@ -212,6 +208,7 @@ const api = {
 
       // Handle Phase 7 Teaching Assignments & Faculty Portal endpoints fallback
       if (
+        allowOfflineDemo &&
         (endpoint.startsWith('/api/teaching-assignments') ||
           endpoint.startsWith('/api/faculty') ||
           endpoint.startsWith('/api/subjects') ||
@@ -225,6 +222,7 @@ const api = {
 
       // Handle Phase 8 Syllabus & Study Materials endpoints fallback
       if (
+        allowOfflineDemo &&
         (endpoint.startsWith('/api/syllabus') ||
           endpoint.startsWith('/api/syllabi') ||
           endpoint.startsWith('/api/study-materials') ||

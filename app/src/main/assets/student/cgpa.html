@@ -85,6 +85,19 @@
 
   <script src="../scripts/api.js"></script>
   <script>
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value).replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#039;'
+      })[char]);
+    }
+
+    function formatNumber(value, digits = 0) {
+      const number = Number(value);
+      return Number.isFinite(number) ? number.toFixed(digits) : (0).toFixed(digits);
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       const token = localStorage.getItem('kist_portal_token') || sessionStorage.getItem('kist_portal_token');
       if (!token) { window.location.href = '../login.html'; return; }
@@ -100,7 +113,7 @@
         if (data.success && data.data) {
           const { cgpa, earnedCredits, totalCredits, activeBacklogs, completedSemesters } = data.data;
 
-          document.getElementById('stat-cgpa').textContent = cgpa ? cgpa.toFixed(2) : '0.00';
+          document.getElementById('stat-cgpa').textContent = formatNumber(cgpa, 2);
           document.getElementById('stat-credits').textContent = `${earnedCredits} / ${totalCredits}`;
           document.getElementById('stat-backlogs').textContent = activeBacklogs || '0';
 
@@ -108,13 +121,13 @@
             completedSemesters.forEach(s => {
               const tr = document.createElement('tr');
               tr.innerHTML = `
-                <td style="padding: 10px; font-weight: 700;">Semester ${s.semesterNumber}</td>
-                <td style="padding: 10px; text-align: center; font-weight: 600;">${s.earnedCredits} / ${s.totalCredits}</td>
-                <td style="padding: 10px; text-align: center; font-weight: 800; color: var(--kist-primary); font-size: 1.05rem;">${s.sgpa.toFixed(2)}</td>
+                <td style="padding: 10px; font-weight: 700;">Semester ${escapeHtml(s.semesterNumber)}</td>
+                <td style="padding: 10px; text-align: center; font-weight: 600;">${escapeHtml(s.earnedCredits)} / ${escapeHtml(s.totalCredits)}</td>
+                <td style="padding: 10px; text-align: center; font-weight: 800; color: var(--kist-primary); font-size: 1.05rem;">${formatNumber(s.sgpa, 2)}</td>
                 <td style="padding: 10px; text-align: center;">
-                  <span class="badge" style="background: ${s.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b'};">${s.resultStatus}</span>
+                  <span class="badge" style="background: ${escapeHtml(s.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b')};">${escapeHtml(s.resultStatus)}</span>
                 </td>
-                <td style="padding: 10px; font-size: 0.8125rem;">${s.publishedAt ? new Date(s.publishedAt).toLocaleDateString() : 'Published'}</td>
+                <td style="padding: 10px; font-size: 0.8125rem;">${escapeHtml(s.publishedAt ? new Date(s.publishedAt).toLocaleDateString() : 'Published')}</td>
               `;
               tbody.appendChild(tr);
             });

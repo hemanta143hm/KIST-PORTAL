@@ -62,6 +62,19 @@
 
   <script src="../scripts/api.js"></script>
   <script>
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value).replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#039;'
+      })[char]);
+    }
+
+    function formatNumber(value, digits = 0) {
+      const number = Number(value);
+      return Number.isFinite(number) ? number.toFixed(digits) : (0).toFixed(digits);
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       const token = localStorage.getItem('kist_portal_token') || sessionStorage.getItem('kist_portal_token');
       if (!token) { window.location.href = '../login.html'; return; }
@@ -76,9 +89,9 @@
         const cgpaData = await cgpaRes.json();
 
         if (cgpaData.success && cgpaData.data) {
-          document.getElementById('hero-cgpa').textContent = `CGPA: ${cgpaData.data.cgpa.toFixed(2)}`;
-          document.getElementById('hero-credits').textContent = `Credits Earned: ${cgpaData.data.earnedCredits} / ${cgpaData.data.totalCredits}`;
-          document.getElementById('hero-standing-badge').textContent = `STATUS: ${cgpaData.data.overallStatus}`;
+          document.getElementById('hero-cgpa').textContent = `CGPA: ${formatNumber(cgpaData.data.cgpa, 2)}`;
+          document.getElementById('hero-credits').textContent = `Credits Earned: ${escapeHtml(cgpaData.data.earnedCredits)} / ${escapeHtml(cgpaData.data.totalCredits)}`;
+          document.getElementById('hero-standing-badge').textContent = `STATUS: ${escapeHtml(cgpaData.data.overallStatus)}`;
         }
 
         const container = document.getElementById('semester-results-container');
@@ -94,14 +107,14 @@
             (sem.subjectResults || []).forEach(sub => {
               subjectRowsHtml += `
                 <tr style="border-bottom: 1px solid var(--border-color);">
-                  <td style="padding: 8px 10px; font-weight: 600;">${sub.subjectCode || 'SUB'}</td>
-                  <td style="padding: 8px 10px;">${sub.subjectName || 'Subject'}</td>
-                  <td style="padding: 8px 10px; text-align: center;">${sub.credits || 3}</td>
-                  <td style="padding: 8px 10px; text-align: center; font-weight: 600;">${sub.totalMarks} / ${sub.maximumMarks}</td>
-                  <td style="padding: 8px 10px; text-align: center; font-weight: 700;">${sub.grade}</td>
-                  <td style="padding: 8px 10px; text-align: center;">${sub.gradePoint}</td>
+                  <td style="padding: 8px 10px; font-weight: 600;">${escapeHtml(sub.subjectCode || 'SUB')}</td>
+                  <td style="padding: 8px 10px;">${escapeHtml(sub.subjectName || 'Subject')}</td>
+                  <td style="padding: 8px 10px; text-align: center;">${escapeHtml(sub.credits || 3)}</td>
+                  <td style="padding: 8px 10px; text-align: center; font-weight: 600;">${escapeHtml(sub.totalMarks)} / ${escapeHtml(sub.maximumMarks)}</td>
+                  <td style="padding: 8px 10px; text-align: center; font-weight: 700;">${escapeHtml(sub.grade)}</td>
+                  <td style="padding: 8px 10px; text-align: center;">${escapeHtml(sub.gradePoint)}</td>
                   <td style="padding: 8px 10px; text-align: center;">
-                    <span class="badge" style="background: ${sub.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b'}; font-size: 0.75rem;">${sub.resultStatus}</span>
+                    <span class="badge" style="background: ${sub.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b'}; font-size: 0.75rem;">${escapeHtml(sub.resultStatus)}</span>
                   </td>
                 </tr>
               `;
@@ -110,12 +123,12 @@
             card.innerHTML = `
               <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--border-color); padding-bottom: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
                 <div>
-                  <h2 style="font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--kist-primary);">Semester ${sem.semesterId?.semesterNumber || ''} Grade Sheet</h2>
-                  <span class="text-muted" style="font-size: 0.8125rem;">Academic Year: ${sem.academicYearId?.name || 'Current'}</span>
+                  <h2 style="font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--kist-primary);">Semester ${escapeHtml(sem.semesterId?.semesterNumber || '')} Grade Sheet</h2>
+                  <span class="text-muted" style="font-size: 0.8125rem;">Academic Year: ${escapeHtml(sem.academicYearId?.name || 'Current')}</span>
                 </div>
                 <div style="display: flex; gap: 1rem; align-items: center;">
-                  <span style="font-size: 1.1rem; font-weight: 800; color: var(--kist-primary);">SGPA: ${sem.sgpa.toFixed(2)}</span>
-                  <span class="badge" style="background: ${sem.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b'};">${sem.resultStatus}</span>
+                  <span style="font-size: 1.1rem; font-weight: 800; color: var(--kist-primary);">SGPA: ${formatNumber(sem.sgpa, 2)}</span>
+                  <span class="badge" style="background: ${sem.resultStatus === 'PASS' ? '#dcfce7; color: #166534' : '#fee2e2; color: #991b1b'};">${escapeHtml(sem.resultStatus)}</span>
                 </div>
               </div>
 
