@@ -15,6 +15,83 @@ import { handleStep12 } from "./step12.js";
  * ==============================================================================
  */
 
+
+async function kistGmailAccessToken(env) {
+  const clientId = env.GMAIL_CLIENT_ID;
+  const clientSecret = env.GMAIL_CLIENT_SECRET;
+  const refreshToken = env.GMAIL_REFRESH_TOKEN;
+
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error("Gmail OAuth configuration is incomplete.");
+  }
+
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    throw new Error(`Gmail OAuth token request failed (${response.status}).`);
+  }
+
+  return data.access_token;
+}
+
+async function kistSendGmailEmail(env, { to, subject, html }) {
+  if (!to || !subject || !html) {
+    throw new Error("Gmail email is missing required fields.");
+  }
+
+  const cleanHeader = (value) => String(value).replace(/[\r\n]+/g, " ").trim();
+  const mimeMessage = [
+    `To: ${cleanHeader(to)}`,
+    `Subject: ${cleanHeader(subject)}`,
+    "MIME-Version: 1.0",
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    String(html),
+  ].join("\r\n");
+
+  const bytes = new TextEncoder().encode(mimeMessage);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const raw = btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+
+  const accessToken = await kistGmailAccessToken(env);
+  const response = await fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ raw }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Gmail send request failed (${response.status}).`);
+  }
+
+  return response.json();
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -128,7 +205,7 @@ export default {
         // Check service configuration before looking up the account. Otherwise
         // the 503 response for a real account and 200 response for an unknown
         // account would disclose whether the identifier exists.
-        if (!env.RESEND_API_KEY || !env.EMAIL_FROM || env.EMAIL_FROM.includes('YOUR_VERIFIED_DOMAIN') || !env.APP_URL) {
+        if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN || !env.APP_URL) {
           return jsonResponse({success:false,message:'Password recovery is temporarily unavailable. Please contact the college administrator.'},503,corsHeaders);
         }
         const user = await env.DB.prepare("SELECT id,user_id,name,email,role,status FROM d1_user WHERE (lower(email)=lower(?) OR upper(user_id)=upper(?)) AND role IN ('STUDENT','TEACHER') LIMIT 1").bind(identifier,identifier).first();
@@ -145,17 +222,15 @@ export default {
         ]);
         const portal = String(env.APP_URL).replace(/\/$/,'');
         const resetLink = `${portal}/forgot-password.html?token=${encodeURIComponent(rawToken)}&role=${encodeURIComponent(user.role)}`;
-        let emailResponse;
         try {
-          emailResponse = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:env.EMAIL_FROM,to:[user.email],subject:'KIST Portal password reset',html:`<p>Hello ${escapeHtml(user.name || 'KIST user')},</p><p>Use this one-time link to reset your KIST Portal password:</p><p><a href="${resetLink}">Reset password</a></p><p>This link expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>`})});
+          await kistSendGmailEmail(env, {
+            to: user.email,
+            subject: 'KIST Portal password reset',
+            html: `<p>Hello ${escapeHtml(user.name || 'KIST user')},</p><p>Use this one-time link to reset your KIST Portal password:</p><p><a href="${resetLink}">Reset password</a></p><p>This link expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>`
+          });
         } catch (error) {
           await env.DB.prepare('UPDATE kist_password_reset_tokens SET used=1,used_at=? WHERE token_hash=?').bind(new Date().toISOString(),tokenHash).run();
-          console.error('Password reset email network request failed.');
-          return jsonResponse(generic,200,corsHeaders);
-        }
-        if (!emailResponse.ok) {
-          await env.DB.prepare('UPDATE kist_password_reset_tokens SET used=1,used_at=? WHERE token_hash=?').bind(new Date().toISOString(),tokenHash).run();
-          console.error('Password reset email provider returned non-success status:',emailResponse.status);
+          console.error('Password reset Gmail delivery failed:', error.message);
           return jsonResponse(generic,200,corsHeaders);
         }
         return jsonResponse(generic,200,corsHeaders);
@@ -729,6 +804,28 @@ export default {
           now,now
         ).run();
 
+        const ownerEmail = 'malikhemanta297@gmail.com';
+        const applicantEmailHtml = `<p>Hello ${escapeHtml(fullName)},</p><p>Your admission application has been submitted successfully to KIST Digital College.</p><p><strong>Application ID:</strong> ${escapeHtml(applicationId)}</p><p><strong>Program:</strong> ${escapeHtml(program)}</p><p><strong>Branch:</strong> ${escapeHtml(branch)}</p><p><strong>Status:</strong> SUBMITTED</p><p>Please keep your Application ID for future tracking.</p>`;
+        const ownerEmailHtml = `<p>A new admission application has been received.</p><p><strong>Application ID:</strong> ${escapeHtml(applicationId)}</p><p><strong>Name:</strong> ${escapeHtml(fullName)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Phone:</strong> ${escapeHtml(phone)}</p><p><strong>Program:</strong> ${escapeHtml(program)}</p><p><strong>Branch:</strong> ${escapeHtml(branch)}</p><p><strong>Status:</strong> SUBMITTED</p>`;
+
+        const admissionEmailResults = await Promise.allSettled([
+          kistSendGmailEmail(env, {
+            to: email,
+            subject: `KIST Admission Application Received - ${applicationId}`,
+            html: applicantEmailHtml
+          }),
+          kistSendGmailEmail(env, {
+            to: ownerEmail,
+            subject: `New KIST Admission Application - ${applicationId}`,
+            html: ownerEmailHtml
+          })
+        ]);
+        admissionEmailResults.forEach((result) => {
+          if (result.status === 'rejected') {
+            console.error('Admission notification email failed:', result.reason?.message || 'Unknown error');
+          }
+        });
+
         return jsonResponse({
           success:true,
           message:'Admission application submitted successfully.',
@@ -880,6 +977,21 @@ export default {
         const updated = await env.DB.prepare(
           'SELECT * FROM d1_admission_application WHERE id=?'
         ).bind(row.id).first();
+
+        if (status !== row.status && ['APPROVED','REJECTED'].includes(status)) {
+          const approved = status === 'APPROVED';
+          const decisionHtml = `<p>Hello ${escapeHtml(updated.full_name || 'Applicant')},</p><p>Your KIST Digital College admission application has been <strong>${status}</strong>.</p><p><strong>Application ID:</strong> ${escapeHtml(updated.application_id)}</p><p><strong>Program:</strong> ${escapeHtml(updated.program)}</p><p><strong>Branch:</strong> ${escapeHtml(updated.branch)}</p><p><strong>Status:</strong> ${status}</p>${updated.decision_message ? `<p><strong>Message:</strong> ${escapeHtml(updated.decision_message)}</p>` : ''}${approved && updated.reporting_date ? `<p><strong>Reporting date:</strong> ${escapeHtml(updated.reporting_date)}</p>` : ''}${approved && updated.reporting_time ? `<p><strong>Reporting time:</strong> ${escapeHtml(updated.reporting_time)}</p>` : ''}${approved && updated.reporting_venue ? `<p><strong>Reporting venue:</strong> ${escapeHtml(updated.reporting_venue)}</p>` : ''}${approved && updated.admission_instructions ? `<p><strong>Instructions:</strong> ${escapeHtml(updated.admission_instructions)}</p>` : ''}${approved && updated.required_documents ? `<p><strong>Required documents:</strong> ${escapeHtml(parseJsonValue(updated.required_documents, []).join(', '))}</p>` : ''}<p>For further information, please contact the college administration.</p>`;
+
+          try {
+            await kistSendGmailEmail(env, {
+              to: updated.email,
+              subject: `KIST Admission ${status} - ${updated.application_id}`,
+              html: decisionHtml
+            });
+          } catch (error) {
+            console.error('Admission decision email failed:', error.message);
+          }
+        }
 
         return jsonResponse({
           success:true,
