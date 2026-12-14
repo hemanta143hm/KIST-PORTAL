@@ -29,6 +29,11 @@
     bindChatEvents();
     loadMessages(currentRoom);
     pollOnlineUsers();
+
+    // Cloudflare Worker chat uses REST polling.
+    window.setInterval(() => {
+      if (!document.hidden) loadMessages(currentRoom, { silent: true });
+    }, 5000);
   });
 
   /**
@@ -36,9 +41,13 @@
    */
   function initChatUser() {
     try {
-      const stored = localStorage.getItem('kist_user');
+      const stored =
+        localStorage.getItem('kist_portal_user') ||
+        localStorage.getItem('kist_user');
       if (stored) {
         currentUser = JSON.parse(stored);
+        currentUser.userId = currentUser.userId || currentUser.userKey || currentUser.id;
+        currentUser.role = String(currentUser.role || 'STUDENT').toUpperCase();
       }
     } catch (e) {
       console.warn('Could not parse stored user:', e);
@@ -196,7 +205,11 @@
 
         input.value = '';
         stopTyping();
-        await sendMessage(text);
+        const sent = await sendMessage(text);
+        if (!sent) {
+          input.value = text;
+          input.focus();
+        }
       });
 
       // Typing debouncing
@@ -233,110 +246,154 @@
   /**
    * Fetch messages from REST API
    */
-  async function loadMessages(roomId) {
+  async function loadMessages(roomId, options = {}) {
     const container = document.getElementById('chat-messages-container');
     if (!container) return;
 
-    container.innerHTML = `
-      <div style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">
-        <div class="kist-skeleton" style="width: 160px; height: 16px; margin: 0 auto 0.75rem;"></div>
-        <div style="font-size: 0.8125rem;">Loading ${roomId} conversation...</div>
-      </div>
-    `;
+    const silent = options.silent === true;
+    if (!silent) {
+      container.innerHTML = `
+        <div style="text-align:center;padding:2.5rem 1rem;color:var(--text-muted);">
+          <div class="kist-skeleton" style="width:160px;height:16px;margin:0 auto 0.75rem;"></div>
+          <div style="font-size:0.8125rem;">Loading ${escapeHtml(roomId)} conversation...</div>
+        </div>`;
+    }
 
     try {
-      const token = localStorage.getItem('kist_token');
-      const res = await fetch(`/api/chat/messages?roomId=${encodeURIComponent(roomId)}&limit=50`, {
-        headers: {
-          'Authorization': token ? `Bearer ${token}` : '',
-          'Content-Type': 'application/json',
-        },
-      });
+      const token = localStorage.getItem('kist_portal_token') ||
+        localStorage.getItem('kist_token') || '';
 
-      if (!res.ok) {
-        throw new Error(`HTTP error ${res.status}`);
+      const res = await fetch(
+        `/api/chat/messages?roomId=${encodeURIComponent(roomId)}&limit=50`,
+        {
+          headers: {
+            'Authorization': token ? `Bearer ${token}` : '',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !Array.isArray(data.messages)) {
+        throw new Error(data.message || `Unable to load messages (HTTP ${res.status})`);
       }
 
-      const data = await res.json();
-      container.innerHTML = '';
+      if (roomId !== currentRoom) return;
+      if (!silent) container.innerHTML = '';
 
-      if (!data.messages || data.messages.length === 0) {
-        container.innerHTML = `
-          <div style="text-align: center; padding: 3rem 1.5rem; color: var(--text-muted);" class="kist-fade-in">
-            <div style="font-size: 2.25rem; margin-bottom: 0.5rem;">💬</div>
-            <div style="font-weight: 600; font-size: 0.95rem; color: var(--text-main);">No messages yet in this channel</div>
-            <p style="font-size: 0.8125rem; margin: 0.25rem 0 0;">Be the first KISTian to send a message or start a discussion!</p>
-          </div>
-        `;
+      if (data.messages.length === 0) {
+        if (!silent) {
+          container.innerHTML = `
+            <div class="chat-empty-state kist-fade-in"
+                 style="text-align:center;padding:3rem 1.5rem;color:var(--text-muted);">
+              <div style="font-size:2.25rem;margin-bottom:0.5rem;">💬</div>
+              <div style="font-weight:600;font-size:0.95rem;color:var(--text-main);">
+                No messages yet in this channel
+              </div>
+              <p style="font-size:0.8125rem;margin:0.25rem 0 0;">
+                Be the first KISTian to start a discussion!
+              </p>
+            </div>`;
+        }
         return;
       }
 
-      data.messages.forEach((msg) => {
-        appendMessageToUI(msg, false);
-      });
+      if (silent && container.querySelector('.chat-empty-state')) {
+        container.innerHTML = '';
+      }
 
-      scrollToBottom();
+      data.messages.forEach(msg => appendMessageToUI(msg, false));
+      if (!silent) scrollToBottom();
+
     } catch (err) {
       console.warn('Could not load chat messages:', err);
-      container.innerHTML = `
-        <div style="text-align: center; padding: 2.5rem 1rem; color: var(--status-danger);" class="kist-fade-in">
-          ⚠️ Could not load messages. Click refresh or sign in again.
-        </div>
-      `;
+      if (!silent) {
+        container.innerHTML = `
+          <div class="kist-fade-in"
+               style="text-align:center;padding:2.5rem 1rem;color:var(--status-danger);">
+            ⚠️ Could not load messages. ${escapeHtml(err.message || 'Check your connection.')}
+          </div>`;
+      }
     }
   }
 
   /**
    * Send message via Socket or REST
    */
+  // Cloudflare Worker is the active REST chat backend.
   async function sendMessage(text) {
-    if (socket && socket.connected) {
-      socket.emit('chat:message', { message: text, room: currentRoom }, (ack) => {
-        if (!ack || !ack.success) {
-          sendViaHttpFallback(text);
-        }
-      });
-      return;
-    }
-    await sendViaHttpFallback(text);
+    return sendViaHttpFallback(text);
   }
 
   async function sendViaHttpFallback(text) {
     try {
-      const token = localStorage.getItem('kist_token');
+      const token = localStorage.getItem('kist_portal_token') ||
+        localStorage.getItem('kist_token') || '';
+
+      if (!token) {
+        throw new Error('Login session not found. Please sign in again.');
+      }
+
       const res = await fetch('/api/chat/messages', {
         method: 'POST',
         headers: {
-          'Authorization': token ? `Bearer ${token}` : '',
-          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message: text, roomId: currentRoom }),
+        body: JSON.stringify({ message: text, roomId: currentRoom })
       });
 
-      const data = await res.json();
-      if (data.success && data.data) {
-        appendMessageToUI(data.data, true);
-      } else {
-        if (window.showToast) {
-          window.showToast(data.message || 'Failed to send message.');
-        } else {
-          alert(data.message || 'Failed to send message.');
-        }
+      const data = await res.json().catch(() => ({}));
+      const savedMessage = data.data ||
+        (data.message && typeof data.message === 'object' ? data.message : null);
+
+      if (!res.ok || !data.success || !savedMessage) {
+        throw new Error(
+          typeof data.message === 'string'
+            ? data.message
+            : `Message could not be sent (HTTP ${res.status}).`
+        );
       }
+
+      appendMessageToUI(savedMessage, true);
+      return true;
+
     } catch (err) {
       console.error('Failed to post message:', err);
+      const message = err.message || 'Network error. Please try again.';
+      if (window.showToast) window.showToast(message);
+      else alert(message);
+      return false;
     }
   }
 
   /**
    * Append individual message to UI bubble
    */
-  function appendMessageToUI(msg, isNew) {
+  function appendMessageToUI(rawMsg, isNew) {
     const container = document.getElementById('chat-messages-container');
-    if (!container) return;
+    if (!container || !rawMsg) return;
 
-    // Check if message already exists
-    if (document.getElementById(`msg-${msg.messageId}`)) {
+    // Normalize both D1 snake_case rows and API camelCase messages.
+    const msg = {
+      ...rawMsg,
+      messageId: rawMsg.messageId || rawMsg.message_id || rawMsg.id,
+      senderUserId: rawMsg.senderUserId || rawMsg.sender_user_id,
+      senderName: rawMsg.senderName || rawMsg.sender_name,
+      senderRole: rawMsg.senderRole || rawMsg.sender_role || 'STUDENT',
+      senderDepartment: rawMsg.senderDepartment || rawMsg.sender_department || '',
+      senderAvatar: rawMsg.senderAvatar || rawMsg.sender_avatar || '',
+      roomId: rawMsg.roomId || rawMsg.room_id,
+      createdAt: rawMsg.createdAt || rawMsg.created_at,
+      status: rawMsg.status || 'ACTIVE',
+    };
+
+    // Update an existing message when another user deletes/moderates it.
+    const existingMessage = document.getElementById(`msg-${msg.messageId}`);
+    if (existingMessage) {
+      if (msg.status !== 'ACTIVE') {
+        markMessageAsDeletedInUI(msg.messageId, msg.status);
+      }
       return;
     }
 
@@ -346,7 +403,10 @@
     const roleBadgeColor = msg.senderRole === 'OWNER' ? 'badge-danger' : (msg.senderRole === 'TEACHER' || msg.senderRole === 'FACULTY' ? 'badge-secondary' : 'badge-role');
     const roleIcon = msg.senderRole === 'OWNER' ? '🛡️' : (msg.senderRole === 'TEACHER' || msg.senderRole === 'FACULTY' ? '👨‍🏫' : '🎓');
 
-    const formattedTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const parsedDate = msg.createdAt ? new Date(msg.createdAt) : null;
+    const formattedTime = parsedDate && !Number.isNaN(parsedDate.getTime())
+      ? parsedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : '';
 
     const msgEl = document.createElement('div');
     msgEl.id = `msg-${msg.messageId}`;
@@ -405,7 +465,8 @@
     if (!confirm(confirmMsg)) return;
 
     try {
-      const token = localStorage.getItem('kist_token');
+      const token = localStorage.getItem('kist_portal_token') ||
+        localStorage.getItem('kist_token') || '';
       const res = await fetch(`/api/chat/messages/${encodeURIComponent(messageId)}`, {
         method: 'DELETE',
         headers: {
@@ -416,7 +477,10 @@
 
       const data = await res.json();
       if (data.success) {
-        markMessageAsDeletedInUI(messageId, data.status);
+        markMessageAsDeletedInUI(
+          messageId,
+          data.status || (isOwner ? 'MODERATED_BY_OWNER' : 'DELETED_BY_USER')
+        );
       } else {
         alert(data.message || 'Could not delete message.');
       }
@@ -484,13 +548,17 @@
 
   async function pollOnlineUsers() {
     try {
-      const token = localStorage.getItem('kist_token');
+      const token = localStorage.getItem('kist_portal_token') ||
+        localStorage.getItem('kist_token') || '';
       const res = await fetch('/api/chat/online', {
         headers: { 'Authorization': token ? `Bearer ${token}` : '' },
       });
       const data = await res.json();
-      if (data.success && data.users) {
-        updatePresenceUI(data.users);
+      if (data.success) {
+        const users = Array.isArray(data.onlineUsers)
+          ? data.onlineUsers
+          : (Array.isArray(data.users) ? data.users : []);
+        updatePresenceUI(users);
       }
     } catch (e) {
       // ignore
