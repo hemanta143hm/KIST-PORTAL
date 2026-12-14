@@ -145,7 +145,14 @@ export default {
         ]);
         const portal = String(env.APP_URL).replace(/\/$/,'');
         const resetLink = `${portal}/forgot-password.html?token=${encodeURIComponent(rawToken)}&role=${encodeURIComponent(user.role)}`;
-        const emailResponse = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:env.EMAIL_FROM,to:[user.email],subject:'KIST Portal password reset',html:`<p>Hello ${escapeHtml(user.name || 'KIST user')},</p><p>Use this one-time link to reset your KIST Portal password:</p><p><a href="${resetLink}">Reset password</a></p><p>This link expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>`})});
+        let emailResponse;
+        try {
+          emailResponse = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:env.EMAIL_FROM,to:[user.email],subject:'KIST Portal password reset',html:`<p>Hello ${escapeHtml(user.name || 'KIST user')},</p><p>Use this one-time link to reset your KIST Portal password:</p><p><a href="${resetLink}">Reset password</a></p><p>This link expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>`})});
+        } catch (error) {
+          await env.DB.prepare('UPDATE kist_password_reset_tokens SET used=1,used_at=? WHERE token_hash=?').bind(new Date().toISOString(),tokenHash).run();
+          console.error('Password reset email network request failed.');
+          return jsonResponse(generic,200,corsHeaders);
+        }
         if (!emailResponse.ok) {
           await env.DB.prepare('UPDATE kist_password_reset_tokens SET used=1,used_at=? WHERE token_hash=?').bind(new Date().toISOString(),tokenHash).run();
           console.error('Password reset email provider returned non-success status:',emailResponse.status);
