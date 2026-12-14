@@ -805,7 +805,7 @@ export default {
         ).run();
 
         const ownerEmail = 'malikhemanta297@gmail.com';
-        const applicantEmailHtml = `<p>Hello ${escapeHtml(fullName)},</p><p>Your admission application has been submitted successfully to KIST Digital College.</p><p><strong>Application ID:</strong> ${escapeHtml(applicationId)}</p><p><strong>Program:</strong> ${escapeHtml(program)}</p><p><strong>Branch:</strong> ${escapeHtml(branch)}</p><p><strong>Status:</strong> SUBMITTED</p><p>Please keep your Application ID for future tracking.</p>`;
+        const applicantEmailHtml = `<p>Hello ${escapeHtml(fullName)},</p><p>Your admission application has been submitted successfully to KIST Digital College.</p><p><strong>Application ID:</strong> ${escapeHtml(applicationId)}</p><p><strong>Program:</strong> ${escapeHtml(program)}</p><p><strong>Branch:</strong> ${escapeHtml(branch)}</p><p><strong>Status:</strong> SUBMITTED</p><p>Please keep your Application ID for future tracking.</p><p><strong>Important:</strong> Please check your Inbox for this confirmation email. If you cannot find it, check your Spam/Junk folder too.</p>`;
         const ownerEmailHtml = `<p>A new admission application has been received.</p><p><strong>Application ID:</strong> ${escapeHtml(applicationId)}</p><p><strong>Name:</strong> ${escapeHtml(fullName)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Phone:</strong> ${escapeHtml(phone)}</p><p><strong>Program:</strong> ${escapeHtml(program)}</p><p><strong>Branch:</strong> ${escapeHtml(branch)}</p><p><strong>Status:</strong> SUBMITTED</p>`;
 
         const admissionEmailResults = await Promise.allSettled([
@@ -828,7 +828,7 @@ export default {
 
         return jsonResponse({
           success:true,
-          message:'Admission application submitted successfully.',
+          message:'Admission application submitted successfully. Please check your email Inbox. If the confirmation email is not there, check your Spam/Junk folder too.',
           applicationId,
           data:{applicationId,fullName,email,program,branch,status:'SUBMITTED',createdAt:now}
         },201,corsHeaders);
@@ -980,7 +980,7 @@ export default {
 
         if (status !== row.status && ['APPROVED','REJECTED'].includes(status)) {
           const approved = status === 'APPROVED';
-          const decisionHtml = `<p>Hello ${escapeHtml(updated.full_name || 'Applicant')},</p><p>Your KIST Digital College admission application has been <strong>${status}</strong>.</p><p><strong>Application ID:</strong> ${escapeHtml(updated.application_id)}</p><p><strong>Program:</strong> ${escapeHtml(updated.program)}</p><p><strong>Branch:</strong> ${escapeHtml(updated.branch)}</p><p><strong>Status:</strong> ${status}</p>${updated.decision_message ? `<p><strong>Message:</strong> ${escapeHtml(updated.decision_message)}</p>` : ''}${approved && updated.reporting_date ? `<p><strong>Reporting date:</strong> ${escapeHtml(updated.reporting_date)}</p>` : ''}${approved && updated.reporting_time ? `<p><strong>Reporting time:</strong> ${escapeHtml(updated.reporting_time)}</p>` : ''}${approved && updated.reporting_venue ? `<p><strong>Reporting venue:</strong> ${escapeHtml(updated.reporting_venue)}</p>` : ''}${approved && updated.admission_instructions ? `<p><strong>Instructions:</strong> ${escapeHtml(updated.admission_instructions)}</p>` : ''}${approved && updated.required_documents ? `<p><strong>Required documents:</strong> ${escapeHtml(parseJsonValue(updated.required_documents, []).join(', '))}</p>` : ''}<p>For further information, please contact the college administration.</p>`;
+          const decisionHtml = `<p>Hello ${escapeHtml(updated.full_name || 'Applicant')},</p><p>Your KIST Digital College admission application has been <strong>${status}</strong>.</p><p><strong>Application ID:</strong> ${escapeHtml(updated.application_id)}</p><p><strong>Program:</strong> ${escapeHtml(updated.program)}</p><p><strong>Branch:</strong> ${escapeHtml(updated.branch)}</p><p><strong>Status:</strong> ${status}</p>${updated.decision_message ? `<p><strong>Message:</strong> ${escapeHtml(updated.decision_message)}</p>` : ''}${approved && updated.reporting_date ? `<p><strong>Reporting date:</strong> ${escapeHtml(updated.reporting_date)}</p>` : ''}${approved && updated.reporting_time ? `<p><strong>Reporting time:</strong> ${escapeHtml(updated.reporting_time)}</p>` : ''}${approved && updated.reporting_venue ? `<p><strong>Reporting venue:</strong> ${escapeHtml(updated.reporting_venue)}</p>` : ''}${approved && updated.admission_instructions ? `<p><strong>Instructions:</strong> ${escapeHtml(updated.admission_instructions)}</p>` : ''}${approved && updated.required_documents ? `<p><strong>Required documents:</strong> ${escapeHtml(parseJsonValue(updated.required_documents, []).join(', '))}</p>` : ''}<p>For further information, please contact the college administration.</p><p><strong>Important:</strong> Please check your Inbox for this email. If you cannot find it, check your Spam/Junk folder too.</p>`;
 
           try {
             await kistSendGmailEmail(env, {
