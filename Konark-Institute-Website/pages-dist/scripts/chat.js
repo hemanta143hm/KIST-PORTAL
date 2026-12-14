@@ -28,7 +28,20 @@
     initSocketConnection();
     bindChatEvents();
     loadMessages(currentRoom);
+    heartbeatPresence();
     pollOnlineUsers();
+    window.setInterval(() => {
+      if (!document.hidden) {
+        heartbeatPresence();
+        pollOnlineUsers();
+      }
+    }, 15000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        heartbeatPresence();
+        pollOnlineUsers();
+      }
+    });
 
     // Cloudflare Worker chat uses REST polling.
     window.setInterval(() => {
@@ -544,6 +557,24 @@
         </div>
       `;
     }).join('');
+  }
+
+  async function heartbeatPresence() {
+    try {
+      const token = localStorage.getItem('kist_portal_token') ||
+        localStorage.getItem('kist_token') || '';
+      if (!token) return;
+      await fetch('/api/chat/presence', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ roomId: currentRoom }),
+      });
+    } catch (e) {
+      // Presence expires automatically if the connection is unavailable.
+    }
   }
 
   async function pollOnlineUsers() {

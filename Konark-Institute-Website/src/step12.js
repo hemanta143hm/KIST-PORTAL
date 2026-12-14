@@ -149,7 +149,27 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
  // Campus room chat: persisted D1 messages with cursor polling; no fake online/presence claims.
  if(path.startsWith('/api/chat')){
   if(!['STUDENT','TEACHER','FACULTY','OWNER','ADMIN'].includes(user.role))return json({success:false,message:'Campus chat access denied.'},403,corsHeaders);
-  if(path==='/api/chat/online'&&request.method==='GET')return json({success:true,onlineUsers:[],presenceAvailable:false,message:'Live presence is not configured; chat messages are available through polling.'},200,corsHeaders);
+  if(path==='/api/chat/presence'&&request.method==='POST'){
+   const body=await request.json().catch(()=>({}));
+   const room=clean(body.roomId||'campus-general',80)||'campus-general';
+   const displayName=clean(user.name||user.fullName||key,120)||key;
+   const role=['STUDENT','TEACHER','FACULTY','OWNER','ADMIN'].includes(user.role)?user.role:'STUDENT';
+   const department=clean(faculty?.department||student?.department||'',100);
+   await db.prepare(`INSERT INTO d1_chat_presence(user_id,display_name,role,department,room_id,last_seen_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,
+    department=excluded.department,room_id=excluded.room_id,last_seen_at=excluded.last_seen_at,updated_at=excluded.updated_at`)
+    .bind(key,displayName,role,department,room,now,now).run();
+   return json({success:true,lastSeenAt:now},200,corsHeaders);
+  }
+  if(path==='/api/chat/online'&&request.method==='GET'){
+   const cutoff=new Date(Date.now()-45000).toISOString();
+   await db.prepare('DELETE FROM d1_chat_presence WHERE last_seen_at<?').bind(cutoff).run();
+   const onlineUsers=await getAll(db,`SELECT user_id AS userId,display_name AS name,role,department,room_id AS roomId,last_seen_at AS lastSeenAt
+    FROM d1_chat_presence WHERE last_seen_at>=?
+    ORDER BY CASE role WHEN 'OWNER' THEN 0 WHEN 'ADMIN' THEN 0 WHEN 'TEACHER' THEN 1 WHEN 'FACULTY' THEN 1 ELSE 2 END,display_name COLLATE NOCASE`,cutoff);
+   return json({success:true,count:onlineUsers.length,onlineUsers,presenceAvailable:true},200,corsHeaders);
+  }
   if(path==='/api/chat/messages'&&request.method==='GET'){const room=clean(url.searchParams.get('roomId')||'campus-general',80),before=clean(url.searchParams.get('before'),50),rows=await getAll(db,`SELECT * FROM d1_chat_message WHERE room_id=? ${before?'AND created_at<?':''} ORDER BY created_at DESC LIMIT ?`,...(before?[room,before,Math.min(100,limit)]:[room,Math.min(100,limit)]));const messages=rows.reverse().map(m=>({...m,id:m.id,message:m.status==='ACTIVE'?m.message:m.status==='MODERATED_BY_OWNER'?'[Message removed by moderator]':'[Message deleted]'}));return json({success:true,roomId:room,count:messages.length,messages},200,corsHeaders);}
   if(path==='/api/chat/messages'&&request.method==='POST'){const b=await request.json(),message=clean(b.message,2000),room=clean(b.roomId||'campus-general',80);if(!message)return json({success:false,message:'Message cannot be empty.'},400,corsHeaders);const recent=await getOne(db,"SELECT COUNT(*) n FROM d1_chat_message WHERE sender_user_id=? AND created_at>=datetime('now','-10 seconds') AND status='ACTIVE'",key);if((recent?.n||0)>=5)return json({success:false,message:'Please slow down before sending another message.'},429,corsHeaders);const id=crypto.randomUUID(),messageId=makeId('KISTCHAT');await db.prepare('INSERT INTO d1_chat_message(id,message_id,sender_user_id,sender_name,sender_role,sender_department,sender_avatar,room_id,message,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,\'ACTIVE\',?,?)').bind(id,messageId,key,user.name||key,user.role,faculty?.department||student?.department||'',user.profilePhoto||'',room,message,now,now).run();return json({success:true,message:{id,messageId,senderUserId:key,senderName:user.name||key,senderRole:user.role,roomId:room,message,status:'ACTIVE',createdAt:now}},201,corsHeaders);}
   const ch=path.match(/^\/api\/chat\/messages\/([^/]+)$/);if(ch&&request.method==='DELETE'){const m=await getOne(db,'SELECT * FROM d1_chat_message WHERE id=? OR message_id=?',ch[1],ch[1]);if(!m)return json({success:false,message:'Chat message not found.'},404,corsHeaders);if(!owner&&m.sender_user_id!==key)return json({success:false,message:'Only the sender or Owner can remove this message.'},403,corsHeaders);await db.prepare('UPDATE d1_chat_message SET status=?,deleted_at=?,deleted_by=?,deleted_by_role=?,updated_at=? WHERE id=?').bind(owner?'MODERATED_BY_OWNER':'DELETED_BY_USER',now,key,user.role,now,m.id).run();return json({success:true,message:'Chat message removed.'},200,corsHeaders);}
