@@ -608,6 +608,35 @@ export default {
       // 4. Student, admission and backlog management on canonical D1 tables.
       const parseJsonValue = (value, fallback) => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
       const isPortalAdmin = (u) => ['OWNER','ADMIN'].includes(u?.role);
+
+      // Owner/Admin student statistics from canonical D1 records.
+      if (path === '/api/students/stats') {
+        const u = await verifyAuthToken(request.headers.get('Authorization'), env);
+        if (!u) return jsonResponse({success:false,message:'Unauthorized.'},401,corsHeaders);
+        if (!isPortalAdmin(u)) return jsonResponse({success:false,message:'Owner/Admin authorization required.'},403,corsHeaders);
+        if (request.method !== 'GET') return jsonResponse({success:false,message:'Method not allowed.'},405,corsHeaders);
+
+        const stats = await env.DB.prepare(`
+          SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN UPPER(COALESCE(NULLIF(student_status,''),NULLIF(status,''),'ACTIVE'))='ACTIVE' THEN 1 ELSE 0 END) AS active,
+            SUM(CASE WHEN UPPER(COALESCE(NULLIF(student_status,''),NULLIF(status,''),''))='INACTIVE' THEN 1 ELSE 0 END) AS inactive,
+            SUM(CASE WHEN UPPER(COALESCE(NULLIF(student_status,''),NULLIF(status,''),''))='SUSPENDED' THEN 1 ELSE 0 END) AS suspended,
+            SUM(CASE WHEN UPPER(COALESCE(NULLIF(student_status,''),NULLIF(status,''),''))='GRADUATED' THEN 1 ELSE 0 END) AS graduated
+          FROM d1_student
+        `).first();
+
+        return jsonResponse({
+          success:true,
+          stats:{
+            total:Number(stats?.total || 0),
+            active:Number(stats?.active || 0),
+            inactive:Number(stats?.inactive || 0),
+            suspended:Number(stats?.suspended || 0),
+            graduated:Number(stats?.graduated || 0)
+          }
+        },200,corsHeaders);
+      }
       const studentSafe = (r) => r ? ({ id:r.id, _id:r.id, userId:r.user_id, studentId:r.student_id, admissionNumber:r.admission_number, universityRegistrationNumber:r.university_registration_number, rollNumber:r.roll_number, name:r.name, email:r.email, phone:r.phone, alternatePhone:r.alternate_phone, profilePhoto:r.profile_photo, photo:r.photo, identityDocument:r.identity_document, admissionDocument:r.admission_document, dateOfBirth:r.date_of_birth, gender:r.gender, bloodGroup:r.blood_group, nationality:r.nationality, category:r.category, address:parseJsonValue(r.address,''), city:r.city, district:r.district, state:r.state, pincode:r.pincode, fatherName:r.father_name, motherName:r.mother_name, guardianName:r.guardian_name, guardianPhone:r.guardian_phone, guardianEmail:r.guardian_email, guardianOccupation:r.guardian_occupation, program:r.program, branch:r.branch, department:r.department, programId:r.program_id, departmentId:r.department_id, branchId:r.branch_id, academicYearId:r.academic_year_id, semesterId:r.semester_id, university:r.university, admissionYear:r.admission_year, batch:r.batch, admissionDate:r.admission_date, currentYear:r.current_year, currentSemester:r.current_semester, section:r.section, studentStatus:r.student_status, status:r.status, createdAt:r.created_at, updatedAt:r.updated_at }) : null;
       const admissionSafe = (r) => r ? ({
         id:r.id,
@@ -981,6 +1010,35 @@ export default {
         return jsonResponse({success:false,message:'Method not allowed.'},405,corsHeaders);
       }
 
+      const studentStatusMatch=path.match(/^\/api\/students\/([^/]+)\/status$/);
+      if (studentStatusMatch && request.method === 'PATCH') {
+        const u = await verifyAuthToken(request.headers.get('Authorization'), env);
+        if (!u) return jsonResponse({success:false,message:'Unauthorized.'},401,corsHeaders);
+        if (!isPortalAdmin(u)) return jsonResponse({success:false,message:'Owner/Admin authorization required.'},403,corsHeaders);
+
+        const key = decodeURIComponent(studentStatusMatch[1]);
+        const b = await request.json();
+        const status = String(b.status || '').toUpperCase();
+        if (!['ACTIVE','INACTIVE','SUSPENDED','GRADUATED','TRANSFERRED'].includes(status)) {
+          return jsonResponse({success:false,message:'Invalid student status.'},400,corsHeaders);
+        }
+
+        const row = await env.DB.prepare(
+          'SELECT id,user_id FROM d1_student WHERE id=? OR upper(student_id)=upper(?) LIMIT 1'
+        ).bind(key,key).first();
+        if (!row) return jsonResponse({success:false,message:'Student not found.'},404,corsHeaders);
+
+        const now = new Date().toISOString();
+        await env.DB.batch([
+          env.DB.prepare('UPDATE d1_student SET student_status=?,status=?,updated_by=?,updated_at=? WHERE id=?')
+            .bind(status,status,u.userId,now,row.id),
+          env.DB.prepare("UPDATE d1_user SET status=?,updated_at=? WHERE id=? AND role='STUDENT'")
+            .bind(status,now,row.user_id)
+        ]);
+
+        return jsonResponse({success:true,message:'Student status updated successfully.'},200,corsHeaders);
+      }
+
       const studentIdMatch=path.match(/^\/api\/students\/([^/]+)$/);
       if (studentIdMatch && request.method === 'PUT') {
         const u = await verifyAuthToken(request.headers.get('Authorization'), env);
@@ -1071,8 +1129,8 @@ export default {
               u.userId,now,row.id
             ),
           env.DB.prepare(
-            'UPDATE d1_user SET name=?,email=?,updated_at=? WHERE id=?'
-          ).bind(name,email,now,row.user_id)
+            'UPDATE d1_user SET name=?,email=?,status=?,updated_at=? WHERE id=?'
+          ).bind(name,email,status,now,row.user_id)
         ]);
 
         const fresh = await env.DB.prepare(
