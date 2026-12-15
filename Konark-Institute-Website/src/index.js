@@ -3,6 +3,9 @@ import { handleBrandRoutes } from "./brand.js";
 import { handleStep6 } from "./step6.js";
 import { handleStep7 } from "./step7.js";
 import { handleStep8 } from "./step8.js";
+import { handleStep10 } from "./step10.js";
+import { handleStep13 } from "./step13.js";
+import { handleStep9 } from "./step9.js";
 import { handleStep11 } from "./step11.js";
 import { handleStep12 } from "./step12.js";
 
@@ -529,9 +532,49 @@ export default {
           return out;
         };
         const syncRelations = async (rowId,body) => {
-          const configs=[['curriculums','subjects','d1_curriculum_subjects','curriculum_id','d1_subject','subject_id'],['departments','programIds','d1_department_programs','department_id','d1_program','program_id']];
-          for(const [resourceName,field,joinTable,joinKey,refTable,refColumn] of configs){if(academicMatch[1]!==resourceName||!Array.isArray(body[field]))continue;const refs=[...new Set(body[field].map(x=>String(x?._id||x).trim()).filter(Boolean))],valid=[];for(const ref of refs){const found=await env.DB.prepare(`SELECT id FROM ${refTable} WHERE id=? OR upper(${refColumn})=upper(?) LIMIT 1`).bind(ref,ref).first();if(!found)throw new Error(`Invalid ${field} reference: ${ref}`);valid.push(found.id);}await env.DB.prepare(`DELETE FROM ${joinTable} WHERE ${joinKey}=?`).bind(rowId).run();for(let i=0;i<valid.length;i++){if(resourceName==='curriculums')await env.DB.prepare(`INSERT INTO ${joinTable} (${joinKey},subject_id,position) VALUES (?,?,?)`).bind(rowId,valid[i],i).run();else await env.DB.prepare(`INSERT INTO ${joinTable} (${joinKey},program_id) VALUES (?,?)`).bind(rowId,valid[i]).run();}}
+          const configs = [
+            ['curriculums','subjects','d1_curriculum_subjects','curriculum_id','d1_subject','subject_id'],
+            ['departments','programIds','d1_department_programs','department_id','d1_program','program_id']
+          ];
+          for (const [resourceName,field,joinTable,joinKey,refTable,refColumn] of configs) {
+            if (academicMatch[1] !== resourceName || !Array.isArray(body[field])) continue;
+
+            const refs = [...new Set(body[field]
+              .map(x => String(x && typeof x === 'object' ? (x._id || x.id || x[refColumn] || '') : x).trim())
+              .filter(Boolean))];
+
+            const valid = [];
+            for (const ref of refs) {
+              const found = await env.DB.prepare(
+                `SELECT id FROM ${refTable} WHERE id=? OR upper(${refColumn})=upper(?) LIMIT 1`
+              ).bind(ref,ref).first();
+
+              if (!found) throw new Error(`Invalid ${field} reference: ${ref}`);
+              valid.push(found.id);
+            }
+
+            const statements = [
+              env.DB.prepare(`DELETE FROM ${joinTable} WHERE ${joinKey}=?`).bind(rowId)
+            ];
+
+            for (let i=0; i<valid.length; i++) {
+              if (resourceName === 'curriculums') {
+                statements.push(
+                  env.DB.prepare(`INSERT INTO ${joinTable} (${joinKey},subject_id,position) VALUES (?,?,?)`)
+                    .bind(rowId,valid[i],i)
+                );
+              } else {
+                statements.push(
+                  env.DB.prepare(`INSERT INTO ${joinTable} (${joinKey},program_id) VALUES (?,?)`)
+                    .bind(rowId,valid[i])
+                );
+              }
+            }
+
+            await env.DB.batch(statements);
+          }
         };
+
         if(academicMatch[1]==='curriculums'&&request.method==='POST'&&key&&action==='duplicate'){
           const source=await findOne(key);if(!source)return jsonResponse({success:false,message:'Source curriculum not found.'},404,corsHeaders);
           const highest=await env.DB.prepare('SELECT max(version) AS version FROM d1_curriculum WHERE program_id=? AND branch_id=? AND academic_year_id=? AND semester_id=?').bind(source.program_id,source.branch_id,source.academic_year_id,source.semester_id).first();
@@ -606,15 +649,16 @@ export default {
         };
         if(syllabusMe){
           const role=path.includes('/student/')?'STUDENT':'TEACHER';
-          if(authUser.role!==role)return jsonResponse({success:false,message:'This syllabus view is not available for your account role.'},403,corsHeaders);
+          if(role==='TEACHER'?!['TEACHER','FACULTY'].includes(authUser.role):authUser.role!=='STUDENT')return jsonResponse({success:false,message:'This syllabus view is not available for your account role.'},403,corsHeaders);
           let sql,args;
           if(role==='TEACHER'){
             const f=await env.DB.prepare('SELECT id FROM d1_faculty WHERE user_id=? OR id=? LIMIT 1').bind(authUser.userId,authUser.userId).first();
             if(!f)return jsonResponse({success:true,count:0,syllabi:[]},200,corsHeaders);
             sql="SELECT * FROM (SELECT s.*,row_number() OVER (PARTITION BY s.subject_id ORDER BY s.version DESC,s.updated_at DESC) AS version_rank FROM d1_syllabus s JOIN d1_teaching_assignment t ON t.subject_id=s.subject_id AND t.branch_id=s.branch_id AND t.academic_year_id=s.academic_year_id AND t.semester_id=s.semester_id WHERE t.faculty_id=? AND t.status='ACTIVE' AND s.status='ACTIVE') WHERE version_rank=1 ORDER BY subject_id";args=[f.id];
           }else{
-            const st=await env.DB.prepare('SELECT program_id,branch_id,academic_year_id,semester_id FROM d1_student WHERE user_id=? OR id=? LIMIT 1').bind(authUser.userId,authUser.userId).first();
+            const st=await env.DB.prepare('SELECT program_id,branch_id,academic_year_id,semester_id,status,student_status FROM d1_student WHERE user_id=? OR id=? LIMIT 1').bind(authUser.userId,authUser.userId).first();
             if(!st)return jsonResponse({success:true,count:0,syllabi:[]},200,corsHeaders);
+            if(String(st.student_status||st.status||'').toUpperCase()!=='ACTIVE')return jsonResponse({success:false,message:'Your student account is not active. Please contact the administration.'},403,corsHeaders);
             sql="SELECT * FROM (SELECT s.*,row_number() OVER (PARTITION BY subject_id ORDER BY version DESC,updated_at DESC) AS version_rank FROM d1_syllabus s WHERE program_id=? AND branch_id=? AND academic_year_id=? AND semester_id=? AND status='ACTIVE') WHERE version_rank=1 ORDER BY subject_id";args=[st.program_id,st.branch_id,st.academic_year_id,st.semester_id];
           }
           const {results=[]}=await env.DB.prepare(sql).bind(...args).all();
@@ -899,7 +943,7 @@ export default {
         if (q.get('q')) {
           where.push('(lower(application_id) LIKE ? OR lower(full_name) LIKE ? OR lower(email) LIKE ? OR phone LIKE ?)');
           const v = `%${q.get('q').trim().toLowerCase()}%`;
-          args.push(v,v,v,v);
+          args.push(v,v,v,v,v,v);
         }
 
         const clause = where.length ? ` WHERE ${where.join(' AND ')}` : '';
@@ -1304,23 +1348,49 @@ export default {
         let subjects = [];
         if (student.program_id && student.branch_id && student.resolved_semester_id) {
           const result = await env.DB.prepare(`
-            SELECT id, subject_id AS subjectId, subject_code AS subjectCode,
-                   subject_name AS subjectName,
-                   short_name AS shortName,
-                   subject_type AS subjectType,
-                   credits,
-                   lecture_hours AS lectureHours,
-                   tutorial_hours AS tutorialHours,
-                   practical_hours AS practicalHours,
-                   total_hours AS totalHours,
-                   status
-            FROM d1_subject
-            WHERE program_id = ?
-              AND branch_id = ?
-              AND (semester_id = ? OR semester_id IS NULL)
-              AND status = 'ACTIVE'
-            ORDER BY subject_code COLLATE NOCASE
-          `).bind(student.program_id, student.branch_id, student.resolved_semester_id).all();
+            SELECT s.id, s.subject_id AS subjectId,
+                   s.subject_code AS subjectCode,
+                   s.subject_name AS subjectName,
+                   s.short_name AS shortName,
+                   s.subject_type AS subjectType,
+                   s.credits,
+                   s.lecture_hours AS lectureHours,
+                   s.tutorial_hours AS tutorialHours,
+                   s.practical_hours AS practicalHours,
+                   s.total_hours AS totalHours,
+                   s.status,
+                   ta.faculty_id AS facultyId,
+                   f.name AS facultyName,
+                   ta.id AS teachingAssignmentId
+            FROM d1_subject s
+            JOIN d1_teaching_assignment ta ON ta.id = (
+              SELECT ta2.id
+              FROM d1_teaching_assignment ta2
+              WHERE ta2.subject_id = s.id
+                AND ta2.program_id = ?
+                AND ta2.branch_id = ?
+                AND ta2.semester_id = ?
+                AND ta2.status = 'ACTIVE'
+                AND (? IS NULL OR ta2.academic_year_id = ?)
+              ORDER BY ta2.created_at DESC
+              LIMIT 1
+            )
+            LEFT JOIN d1_faculty f ON f.id = ta.faculty_id
+            WHERE s.program_id = ?
+              AND s.branch_id = ?
+              AND (s.semester_id = ? OR s.semester_id IS NULL)
+              AND s.status = 'ACTIVE'
+            ORDER BY s.subject_code COLLATE NOCASE
+          `).bind(
+            student.program_id,
+            student.branch_id,
+            student.resolved_semester_id,
+            student.academic_year_id,
+            student.academic_year_id,
+            student.program_id,
+            student.branch_id,
+            student.resolved_semester_id
+          ).all();
           subjects = result.results || [];
         }
 
@@ -1374,6 +1444,15 @@ export default {
 
       const step8Response = await handleStep8({ request, env, path, url, corsHeaders, verifyAuthToken });
       if (step8Response) return step8Response;
+
+      const step9Response = await handleStep9({ request, env, path, url, corsHeaders, verifyAuthToken });
+      if (step9Response) return step9Response;
+
+      const step10Response = await handleStep10({ request, env, path, url, corsHeaders, verifyAuthToken });
+      if (step10Response) return step10Response;
+
+      const step13Response = await handleStep13({ request, env, path, url, corsHeaders, verifyAuthToken });
+      if (step13Response) return step13Response;
 
       const step11Response = await handleStep11({ request, env, path, url, corsHeaders, verifyAuthToken });
       if (step11Response) return step11Response;
@@ -1751,7 +1830,7 @@ export default {
           const q=url.searchParams, page=Math.max(1,Number(q.get('page')||1)||1), limit=Math.min(100,Math.max(1,Number(q.get('limit')||50)||50)), where=[], args=[];
           const filters=[['department','department'],['branch','branch'],['designation','designation'],['employmentType','employment_type'],['facultyType','faculty_type'],['status','status'],['academicYear','academic_year']];
           for (const [key,col] of filters) if(q.get(key)){where.push(`${col}=?`);args.push(q.get(key));}
-          if(q.get('search')){where.push('(lower(name) LIKE ? OR lower(email) LIKE ? OR upper(faculty_id) LIKE ? OR lower(employee_id) LIKE ?)');const v='%'+q.get('search').trim().toLowerCase()+'%';args.push(v,v,v,v);}
+          if(q.get('search')){where.push('(lower(name) LIKE ? OR lower(email) LIKE ? OR upper(faculty_id) LIKE ? OR lower(employee_id) LIKE ? OR lower(phone) LIKE ? OR lower(designation) LIKE ?)');const v='%'+q.get('search').trim().toLowerCase()+'%';args.push(v,v,v,v,v,v);}
           const clause=where.length?' WHERE '+where.join(' AND '):'';
           const total=(await env.DB.prepare(`SELECT count(*) n FROM d1_faculty${clause}`).bind(...args).first())?.n||0;
           const rows=await env.DB.prepare(`SELECT * FROM d1_faculty${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...args,limit,(page-1)*limit).all();
@@ -1791,18 +1870,38 @@ export default {
             const b=await request.json(), status=String(b.status||'').toUpperCase();
             if(!['ACTIVE','INACTIVE','SUSPENDED','RETIRED','RESIGNED'].includes(status)) return jsonResponse({success:false,message:'Invalid faculty status.'},400,corsHeaders);
             const now=new Date().toISOString();
-            await env.DB.batch([
+            const results = await env.DB.batch([
               env.DB.prepare('UPDATE d1_faculty SET status=?,updated_by=?,updated_at=? WHERE id=?').bind(status,u.userId,now,row.id),
-              env.DB.prepare('UPDATE d1_user SET status=?,updated_at=? WHERE id=?').bind(status,now,row.user_id)
+              env.DB.prepare('UPDATE d1_user SET status=?,updated_at=? WHERE id=?').bind(status,now,row.user_id),
+              env.DB.prepare('UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').bind(now,row.user_id),
+              env.DB.prepare('INSERT INTO auth_security_events (id,user_id,event_type,ip_address,user_agent,details_json) VALUES (?,?,?,?,?,?)').bind(
+                crypto.randomUUID(),row.user_id,'FACULTY_STATUS_CHANGED',
+                request.headers.get('cf-connecting-ip'),
+                request.headers.get('user-agent'),
+                JSON.stringify({actorUserId:u.userId,status})
+              )
             ]);
-            return jsonResponse({success:true,message:'Faculty status updated.'},200,corsHeaders);
+            if (!Number(results?.[0]?.meta?.changes || 0)) {
+              return jsonResponse({success:false,message:'Faculty status could not be updated.'},404,corsHeaders);
+            }
+            return jsonResponse({success:true,message:'Faculty status updated. Previous sessions have been revoked.'},200,corsHeaders);
           }
           if(action==='reset-password' && request.method==='POST') {
             const b=await request.json(), temporaryPassword=String(b.password||`Kist@${crypto.randomUUID()}`);
             if(temporaryPassword.length<8||temporaryPassword.length>128) return jsonResponse({success:false,message:'Password must contain 8–128 characters.'},400,corsHeaders);
             const hash=await bcrypt.hash(temporaryPassword,12), now=new Date().toISOString();
-            await env.DB.prepare('UPDATE d1_user SET password_hash=?,must_change_password=1,updated_at=? WHERE id=?').bind(hash,now,row.user_id).run();
-            return jsonResponse({success:true,message:'Faculty password reset successfully.',temporaryPassword},200,corsHeaders);
+            const results=await env.DB.batch([
+              env.DB.prepare('UPDATE d1_user SET password_hash=?,password_changed_at=?,must_change_password=1,updated_at=? WHERE id=?').bind(hash,now,now,row.user_id),
+              env.DB.prepare('UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').bind(now,row.user_id),
+              env.DB.prepare('INSERT INTO auth_security_events (id,user_id,event_type,ip_address,user_agent,details_json) VALUES (?,?,?,?,?,?)').bind(
+                crypto.randomUUID(),row.user_id,'FACULTY_PASSWORD_RESET',
+                request.headers.get('cf-connecting-ip'),
+                request.headers.get('user-agent'),
+                JSON.stringify({actorUserId:u.userId,method:b.password?'CUSTOM':'GENERATED',mustChangePassword:true})
+              )
+            ]);
+            if(!Number(results?.[0]?.meta?.changes||0)) return jsonResponse({success:false,message:'Faculty account could not be updated.'},404,corsHeaders);
+            return jsonResponse({success:true,message:'Faculty password reset successfully. Previous sessions have been revoked.',temporaryPassword},200,corsHeaders);
           }
           if(request.method==='GET') return jsonResponse({success:true,faculty:facultySafe(row)},200,corsHeaders);
           if(request.method==='PUT') {
@@ -1821,10 +1920,22 @@ export default {
             const fields={name,email,phone,employee_id:b.employeeId??row.employee_id,profile_photo:b.profilePhoto??row.profile_photo,date_of_birth:b.dateOfBirth===undefined?row.date_of_birth:(b.dateOfBirth||null),gender:String(b.gender??row.gender).toUpperCase(),blood_group:b.bloodGroup??row.blood_group,nationality:b.nationality??row.nationality,alternate_phone:b.alternatePhone??row.alternate_phone,address:JSON.stringify(String(b.address===undefined?parseFacultyJson(row.address,''):b.address)),city:b.city??row.city,district:b.district??row.district,state:b.state??row.state,pincode:b.pincode??row.pincode,designation:b.designation??row.designation,department:nextDepartment,department_id:departmentId,branch:b.branch??row.branch,qualification:b.qualification??row.qualification,specialization:b.specialization??row.specialization,experience:b.experience??row.experience,previous_institution:b.previousInstitution??row.previous_institution,joining_date:b.joiningDate===undefined?row.joining_date:(b.joiningDate||null),employment_type:b.employmentType??row.employment_type,faculty_type:b.facultyType??row.faculty_type,teaching_programs:JSON.stringify(Array.isArray(b.teachingPrograms)?b.teachingPrograms:parseFacultyJson(row.teaching_programs,[])),teaching_branches:JSON.stringify(Array.isArray(b.teachingBranches)?b.teachingBranches:parseFacultyJson(row.teaching_branches,[])),academic_year:b.academicYear??row.academic_year,status:String(b.status??row.status).toUpperCase(),updated_by:u.userId,updated_at:new Date().toISOString()};
             if(!['MALE','FEMALE','OTHER'].includes(fields.gender)||!['ACTIVE','INACTIVE','SUSPENDED','RETIRED','RESIGNED'].includes(fields.status)) return jsonResponse({success:false,message:'Invalid faculty gender or status.'},400,corsHeaders);
             const sets=Object.keys(fields).map(k=>`${k}=?`);
-            await env.DB.batch([
+            const statements = [
               env.DB.prepare(`UPDATE d1_faculty SET ${sets.join(',')} WHERE id=?`).bind(...Object.values(fields),row.id),
               env.DB.prepare('UPDATE d1_user SET name=?,email=?,status=?,updated_at=? WHERE id=?').bind(name,email,fields.status,fields.updated_at,row.user_id)
-            ]);
+            ];
+            if (fields.status !== row.status) {
+              statements.push(
+                env.DB.prepare('UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').bind(fields.updated_at,row.user_id),
+                env.DB.prepare('INSERT INTO auth_security_events (id,user_id,event_type,ip_address,user_agent,details_json) VALUES (?,?,?,?,?,?)').bind(
+                  crypto.randomUUID(),row.user_id,'FACULTY_STATUS_CHANGED',
+                  request.headers.get('cf-connecting-ip'),
+                  request.headers.get('user-agent'),
+                  JSON.stringify({actorUserId:u.userId,status:fields.status,source:'PROFILE_UPDATE'})
+                )
+              );
+            }
+            await env.DB.batch(statements);
             const fresh=await env.DB.prepare('SELECT * FROM d1_faculty WHERE id=?').bind(row.id).first();
             return jsonResponse({success:true,message:'Faculty profile updated.',faculty:facultySafe(fresh)},200,corsHeaders);
           }

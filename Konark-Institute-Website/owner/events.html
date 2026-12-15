@@ -172,8 +172,14 @@
               <td>${new Date(e.registrationDeadline).toLocaleDateString()}</td>
               <td><strong>${e.registeredCount}</strong> / ${e.capacity}</td>
               <td><span style="background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:4px; font-weight:600;">${e.status}</span></td>
-              <td>
+              <td style="white-space:nowrap;">
                 <button class="btn btn-sm btn-outline" onclick="viewAttendees('${e.eventId}')">Attendees</button>
+                ${!['CANCELLED','COMPLETED','ARCHIVED'].includes(String(e.status).toUpperCase())
+                  ? `<button class="btn btn-sm btn-outline" style="color:#dc2626;" onclick="changeEventStatus('${e.eventId}','CANCELLED')">Cancel</button>
+                     <button class="btn btn-sm btn-outline" onclick="changeEventStatus('${e.eventId}','ARCHIVED')">Archive</button>`
+                  : ['CANCELLED','ARCHIVED'].includes(String(e.status).toUpperCase())
+                    ? `<button class="btn btn-sm btn-outline" onclick="changeEventStatus('${e.eventId}','UPCOMING')">Restore</button>`
+                    : ''}
               </td>
             </tr>
           `).join('');
@@ -204,6 +210,21 @@
           closeCreateModal();
           loadStats();
           loadEvents();
+        }
+      } catch (err) { alert(err.message); }
+    }
+
+    async function changeEventStatus(eventId, status) {
+      const action = status === 'CANCELLED' ? 'cancel' :
+                     status === 'ARCHIVED' ? 'archive' : 'restore';
+      if (!confirm(`Are you sure you want to ${action} this event?`)) return;
+      try {
+        const res = await api.patch(`/api/events/${encodeURIComponent(eventId)}`, { status });
+        if (res.success) {
+          alert(status === 'CANCELLED' ? 'Event cancelled successfully.' :
+                status === 'ARCHIVED' ? 'Event archived successfully.' :
+                'Event restored successfully.');
+          await Promise.all([loadStats(), loadEvents()]);
         }
       } catch (err) { alert(err.message); }
     }

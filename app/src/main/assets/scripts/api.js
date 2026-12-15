@@ -1,32 +1,31 @@
 /**
  * KIST Digital College Portal - API Client
  * Centralizes all network communication with backend
- * Supports GET, POST, PUT, DELETE and a fail-closed Cloudflare Worker API connection
+ * Supports GET, POST, PUT, DELETE, and offline/mock fallback for standalone environments
  */
 
-const PRODUCTION_API_URL = (() => {
-  try {
-    const nativeUrl = window.KistNativeConfig && window.KistNativeConfig.getApiBaseUrl
-      ? window.KistNativeConfig.getApiBaseUrl() : '';
-    if (nativeUrl && nativeUrl.trim()) return nativeUrl.trim().replace(/\/$/, '');
-  } catch (e) {}
-  try {
-    if (window.KIST_API_BASE_URL && window.KIST_API_BASE_URL.trim()) {
-      return window.KIST_API_BASE_URL.trim().replace(/\/$/, '');
-    }
-    if (typeof localStorage !== 'undefined') {
-      const customUrl = localStorage.getItem('kist_api_base_url');
-      if (customUrl && customUrl.trim()) return customUrl.trim().replace(/\/$/, '');
-    }
-  } catch (e) {}
-  return '';
-})();
-
 const API_CONFIG = {
-  // Base URL for API calls. Only a configured Cloudflare Worker URL is accepted.
-  // Use the resolved URL: native Android config first, then explicit web config,
-  // then the optional localStorage override. Do not let localStorage override native config.
-  baseUrl: PRODUCTION_API_URL,
+  // Website: set KIST_API_BASE_URL at Pages build time (or use same-origin Worker routing).
+  // Android: MainActivity exposes the Gradle-configured KIST_WORKER_API_URL bridge.
+  baseUrl: (() => {
+    try {
+      const nativeUrl = window.KistNativeConfig && window.KistNativeConfig.getApiBaseUrl
+        ? window.KistNativeConfig.getApiBaseUrl() : '';
+      if (nativeUrl && nativeUrl.trim()) return nativeUrl.trim().replace(/\/$/, '');
+    } catch (e) {}
+    try {
+      if (window.KIST_API_BASE_URL && window.KIST_API_BASE_URL.trim()) return window.KIST_API_BASE_URL.trim().replace(/\/$/, '');
+    } catch (e) {}
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const customUrl = localStorage.getItem('kist_api_base_url');
+        if (customUrl && customUrl.trim()) return customUrl.trim().replace(/\/$/, '');
+      }
+    } catch (e) {}
+    // Never assume the Pages/WebView origin is also the Worker API host.
+    // A missing API URL must fail closed instead of sending credentials to the wrong origin.
+    return '';
+  })(),
   tokenKey: 'kist_portal_token',
   userKey: 'kist_portal_user',
 };
@@ -113,26 +112,35 @@ const api = {
    */
   async request(endpoint, options = {}) {
     const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-    const url = endpoint.startsWith('http') ? endpoint : `${API_CONFIG.baseUrl}${cleanEndpoint}`;
+    if (!endpoint.startsWith('http') && !API_CONFIG.baseUrl) {
+      const configError = new Error('KIST Worker API URL is not configured. Set KIST_API_BASE_URL for Pages or KIST_WORKER_API_URL when building Android.');
+      configError.status = 503;
+      throw configError;
+    }
+    const url = endpoint.startsWith('http') ? endpoint : new URL(cleanEndpoint, `${API_CONFIG.baseUrl}/`).toString();
     const token = this.getToken();
 
-    const headers = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...options.headers,
-    };
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const headers = { Accept: 'application/json', ...options.headers };
+    // Let the browser set the multipart boundary for FormData.
+    if (isFormData) {
+      Object.keys(headers).forEach(key => { if (key.toLowerCase() === 'content-type') delete headers[key]; });
+    } else if (options.body !== undefined && options.body !== null &&
+               !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
+      headers['Content-Type'] = 'application/json';
+    }
 
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    // Configure safe request timeout (45 seconds) for Render free tier cold-starts
+    // Configure safe request timeout for Worker/API requests
     let timeoutId = null;
     let requestSignal = options.signal;
     if (!requestSignal && typeof AbortController !== 'undefined') {
       const controller = new AbortController();
       requestSignal = controller.signal;
-      timeoutId = setTimeout(() => controller.abort(), 45000);
+      timeoutId = setTimeout(() => controller.abort(), isFormData ? 120000 : 45000);
     }
 
     try {
@@ -159,7 +167,7 @@ const api = {
       const allowOfflineDemo = typeof window !== 'undefined' && window.KIST_ALLOW_OFFLINE_DEMO === true;
 
       if (networkError.name === 'AbortError') {
-        const timeoutErr = new Error('The server is taking longer than usual to wake up (Render cold start). Please retry in a few moments.');
+        const timeoutErr = new Error('The API request timed out. Please check your connection and retry.');
         timeoutErr.status = 504;
         throw timeoutErr;
       }
@@ -318,19 +326,11 @@ const api = {
         : students[0];
       return { success: true, student };
     }
-
-    // 3. Reset Password
+    // Password reset must always be handled by the authenticated server.
     if (endpoint.includes('/reset-password') && method === 'POST') {
-      const id = endpoint.split('/')[3];
-      const student = students.find((s) => s._id === id || s.studentId === id || s.userId === id);
-      const newPassword = body.password || `Kist@${Math.floor(100000 + Math.random() * 900000)}`;
-      return {
-        success: true,
-        message: 'Student password reset successfully (Client demo).',
-        studentId: student ? student.studentId : id,
-        temporaryPassword: newPassword,
-      };
+      throw new Error('Password reset requires an active server connection. No demo password was generated.');
     }
+
 
     // 4. Update Status (PATCH)
     if (endpoint.includes('/status') && method === 'PATCH') {
@@ -424,7 +424,7 @@ const api = {
 
     // 7. List Students (GET /api/students?...)
     if (endpoint.startsWith('/api/students') && method === 'GET') {
-      const url = new URL(endpoint, API_CONFIG.baseUrl);
+      const url = new URL(endpoint, 'https://kist.local.invalid');
       const search = (url.searchParams.get('search') || '').toLowerCase();
       const branch = (url.searchParams.get('branch') || '').toLowerCase();
       const semester = url.searchParams.get('semester');
@@ -715,7 +715,7 @@ const api = {
       }
 
       // List programs with optional filtering
-      const url = new URL(endpoint, API_CONFIG.baseUrl);
+      const url = new URL(endpoint, 'https://kist.local.invalid');
       const statusParam = url.searchParams.get('status');
       let filtered = [...programs];
       if (statusParam) {
@@ -777,7 +777,7 @@ const api = {
         return { success: true, message: `Department created successfully`, department: newDept };
       }
 
-      const url = new URL(endpoint, API_CONFIG.baseUrl);
+      const url = new URL(endpoint, 'https://kist.local.invalid');
       const statusParam = url.searchParams.get('status');
       let filtered = [...departments];
       if (statusParam) {
@@ -849,7 +849,7 @@ const api = {
         return { success: true, message: `Branch created successfully`, branch: newBranch };
       }
 
-      const url = new URL(endpoint, API_CONFIG.baseUrl);
+      const url = new URL(endpoint, 'https://kist.local.invalid');
       const statusParam = url.searchParams.get('status');
       const programIdParam = url.searchParams.get('programId');
       let filtered = [...branches];
@@ -1185,7 +1185,7 @@ const api = {
       }
 
       // 4.5 List assignments with filters
-      const url = new URL(endpoint, API_CONFIG.baseUrl);
+      const url = new URL(endpoint, 'https://kist.local.invalid');
       const search = (url.searchParams.get('search') || '').toLowerCase().trim();
       const status = url.searchParams.get('status');
       const branch = url.searchParams.get('branch');
@@ -1704,11 +1704,8 @@ const api = {
   },
 
   post(endpoint, body = {}, headers = {}) {
-    return this.request(endpoint, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      headers,
-    });
+    const payload = typeof FormData !== 'undefined' && body instanceof FormData ? body : JSON.stringify(body);
+    return this.request(endpoint, { method: 'POST', body: payload, headers });
   },
 
   put(endpoint, body = {}, headers = {}) {
@@ -1725,6 +1722,28 @@ const api = {
       body: JSON.stringify(body),
       headers,
     });
+  },
+
+  async download(endpoint, fallbackFilename = 'download') {
+    if (!API_CONFIG.baseUrl && !/^https?:\/\//i.test(endpoint)) throw new Error('KIST Worker API URL is not configured.');
+    const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+    const url = /^https?:\/\//i.test(endpoint) ? endpoint : new URL(cleanEndpoint, `${API_CONFIG.baseUrl}/`).toString();
+    const token = this.getToken();
+    if (!token) { const error = new Error('Your session has expired. Please sign in again.'); error.status = 401; throw error; }
+    const response = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: '*/*' }, credentials: 'omit' });
+    if (!response.ok) {
+      const raw = await response.text().catch(() => ''); let message = `Download failed with status ${response.status}`;
+      try { const payload = JSON.parse(raw); if (payload.message) message = payload.message; } catch (_) { if (raw) message = raw.slice(0, 300); }
+      const error = new Error(message); error.status = response.status; throw error;
+    }
+    const blob = await response.blob(); if (!blob.size) throw new Error('The server returned an empty file.');
+    let filename = fallbackFilename || 'download'; const disposition = response.headers.get('Content-Disposition') || '';
+    const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i); const plainName = disposition.match(/filename="?([^";]+)"?/i);
+    try { if (utf8Name) filename = decodeURIComponent(utf8Name[1]); else if (plainName) filename = plainName[1]; } catch (_) {}
+    const objectUrl = URL.createObjectURL(blob); const link = document.createElement('a');
+    link.href = objectUrl; link.download = filename; link.style.display = 'none'; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+    return { success: true, filename };
   },
 
   delete(endpoint, headers = {}) {

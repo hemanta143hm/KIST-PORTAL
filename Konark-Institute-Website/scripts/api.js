@@ -326,19 +326,11 @@ const api = {
         : students[0];
       return { success: true, student };
     }
-
-    // 3. Reset Password
+    // Password reset must always be handled by the authenticated server.
     if (endpoint.includes('/reset-password') && method === 'POST') {
-      const id = endpoint.split('/')[3];
-      const student = students.find((s) => s._id === id || s.studentId === id || s.userId === id);
-      const newPassword = body.password || `Kist@${Math.floor(100000 + Math.random() * 900000)}`;
-      return {
-        success: true,
-        message: 'Student password reset successfully (Client demo).',
-        studentId: student ? student.studentId : id,
-        temporaryPassword: newPassword,
-      };
+      throw new Error('Password reset requires an active server connection. No demo password was generated.');
     }
+
 
     // 4. Update Status (PATCH)
     if (endpoint.includes('/status') && method === 'PATCH') {
