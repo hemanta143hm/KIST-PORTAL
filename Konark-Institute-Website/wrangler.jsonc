@@ -15,6 +15,8 @@
     "ENVIRONMENT": "production",
     "ALLOWED_ORIGINS": "https://kist-college-website.pages.dev",
     "APP_URL": "https://kist-college-website.pages.dev",
-    "EMAIL_FROM": "onboarding@resend.dev"
+    "EMAIL_FROM": "onboarding@resend.dev",
+    "GOOGLE_DRIVE_ASSIGNMENTS_FOLDER_ID": "1bDKaPYnMw6_Jb37MHA5aPuzluG8gI5sC",
+    "GOOGLE_DRIVE_FOLDER_ID": "1piIlc8BOlGcDh38gOikQDuy__Jh6pdLH"
   }
 }
