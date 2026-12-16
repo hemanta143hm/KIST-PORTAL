@@ -225,3 +225,190 @@ function showToast(message) {
 }
 
 window.showToast = showToast;
+
+/* KIST Professional Hero Slider */
+(function initKistHeroSlider() {
+  function setupSlider() {
+    const slider = document.getElementById('kistHeroSlider');
+    if (!slider || slider.dataset.initialized === 'true') return;
+
+    let slides = Array.from(slider.querySelectorAll('.kist-slider-slide'));
+    let dots = Array.from(slider.querySelectorAll('.kist-slider-dots button'));
+    const dotsContainer = slider.querySelector('.kist-slider-dots');
+    const track = slider.querySelector('.kist-slider-track');
+    const prev = slider.querySelector('.kist-slider-arrow.prev');
+    const next = slider.querySelector('.kist-slider-arrow.next');
+
+    if (!slides.length || !track || !dotsContainer) return;
+
+    slider.dataset.initialized = 'true';
+
+    let current = 0;
+    let timer = null;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function showSlide(index) {
+      current = (index + slides.length) % slides.length;
+
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === current);
+        slide.hidden = i !== current;
+        slide.setAttribute('aria-hidden', i === current ? 'false' : 'true');
+      });
+
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('active', i === current);
+        dot.setAttribute('aria-current', i === current ? 'true' : 'false');
+      });
+    }
+
+    function stopAutoSlide() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function startAutoSlide() {
+      stopAutoSlide();
+      if (slides.length > 1 && !reducedMotion && !document.hidden) {
+        timer = setInterval(() => showSlide(current + 1), 5000);
+      }
+    }
+
+    async function loadGallerySlides() {
+      try {
+        const response = await fetch('/api/gallery', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          credentials: 'omit'
+        });
+        if (!response.ok) return;
+
+        const result = await response.json();
+        const photos = Array.isArray(result.data) ? result.data : [];
+        const validPhotos = photos.filter(photo =>
+          photo &&
+          typeof photo.title === 'string' &&
+          typeof photo.imageUrl === 'string' &&
+          photo.imageUrl.startsWith('/api/gallery/images/')
+        );
+
+        if (!validPhotos.length) return;
+
+        const newSlides = validPhotos.map((photo, index) => {
+          const slide = document.createElement('div');
+          slide.className = 'kist-slider-slide';
+          if (index === 0) slide.classList.add('active');
+          slide.hidden = index !== 0;
+          slide.setAttribute('aria-hidden', index === 0 ? 'false' : 'true');
+
+          const image = document.createElement('img');
+          image.className = 'kist-slider-image';
+          const apiBase = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
+          image.src = apiBase + photo.imageUrl;
+          image.alt = photo.title;
+          image.loading = index === 0 ? 'eager' : 'lazy';
+
+          const caption = document.createElement('div');
+          caption.className = 'kist-slider-caption';
+
+          const category = document.createElement('span');
+          category.textContent = String(photo.category || 'KIST GALLERY').replace(/_/g, ' ');
+
+          const title = document.createElement('h3');
+          title.textContent = photo.title;
+
+          caption.append(category, title);
+          if (photo.description) {
+            const description = document.createElement('p');
+            description.textContent = photo.description;
+            caption.appendChild(description);
+          }
+
+          slide.append(image, caption);
+          return slide;
+        });
+
+        const newDots = validPhotos.map((photo, index) => {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.setAttribute('aria-label', `Slide ${index + 1}: ${photo.title}`);
+          if (index === 0) {
+            dot.classList.add('active');
+            dot.setAttribute('aria-current', 'true');
+          }
+          return dot;
+        });
+
+        track.replaceChildren(...newSlides);
+        dotsContainer.replaceChildren(...newDots);
+        slides = newSlides;
+        dots = newDots;
+        showSlide(0);
+        startAutoSlide();
+      } catch (error) {
+        console.warn('Home Gallery could not be loaded; showing default slides.', error);
+      }
+    }
+
+    prev?.addEventListener('click', () => {
+      showSlide(current - 1);
+      startAutoSlide();
+    });
+
+    next?.addEventListener('click', () => {
+      showSlide(current + 1);
+      startAutoSlide();
+    });
+
+    dotsContainer.addEventListener('click', (event) => {
+      const dot = event.target.closest('button');
+      if (!dot || !dotsContainer.contains(dot)) return;
+      const index = dots.indexOf(dot);
+      if (index < 0) return;
+      showSlide(index);
+      startAutoSlide();
+    });
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    slider.addEventListener('touchstart', (event) => {
+      const touch = event.changedTouches[0];
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+    }, { passive: true });
+
+    slider.addEventListener('touchend', (event) => {
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - touchStartX;
+      const deltaY = touch.clientY - touchStartY;
+
+      if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        showSlide(current + (deltaX < 0 ? 1 : -1));
+        startAutoSlide();
+      }
+    }, { passive: true });
+
+    slider.addEventListener('mouseenter', stopAutoSlide);
+    slider.addEventListener('mouseleave', startAutoSlide);
+    slider.addEventListener('focusin', stopAutoSlide);
+    slider.addEventListener('focusout', startAutoSlide);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopAutoSlide();
+      else startAutoSlide();
+    });
+
+    showSlide(0);
+    startAutoSlide();
+    loadGallerySlides();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupSlider);
+  } else {
+    setupSlider();
+  }
+})();
