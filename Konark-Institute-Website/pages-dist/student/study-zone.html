@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Zone | KIST Digital Campus</title>
+<link rel="stylesheet" href="../styles/style.css">
+<link rel="stylesheet" href="../styles/components.css">
+<link rel="stylesheet" href="../styles/responsive.css">
+<style>
+.sz-wrap{max-width:1050px;margin:auto}.sz-hero{padding:28px;border-radius:18px;background:linear-gradient(120deg,#102b57,#1767a8);color:white;margin-bottom:22px}
+.sz-hero h1{margin:0 0 8px;font-size:clamp(1.5rem,4vw,2.2rem)}.sz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+.sz-stat,.sz-card{background:var(--bg-card,#fff);border:1px solid var(--border-color,#ddd);border-radius:14px;padding:18px}
+.sz-stat strong{font-size:1.7rem;display:block;color:var(--kist-primary,#174ea6)}
+.sz-question{font-size:1.2rem;font-weight:700;line-height:1.5;margin:18px 0}
+.sz-option{display:block;width:100%;text-align:left;padding:14px;margin:9px 0;border:1px solid var(--border-color,#ddd);border-radius:10px;background:var(--bg-surface,#fff);color:var(--text-main,inherit);cursor:pointer}
+.sz-option.selected{border:2px solid #1767a8;background:#eaf3ff}.sz-option:disabled{cursor:default;opacity:.8}
+.sz-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.sz-muted{color:var(--text-muted,#64748b)}
+.sz-timer{font-size:1.3rem;font-weight:800;color:#b45309}.sz-status{padding:12px;border-radius:9px;margin:12px 0;background:var(--bg-surface-alt,#f1f5f9)}
+.sz-list{display:grid;gap:10px}.sz-question-row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body class="portal-body">
+<div class="portal-layout">
+<aside class="portal-sidebar" id="portal-sidebar">
+<div class="sidebar-header"><a href="dashboard.html" class="sidebar-brand"><span class="brand-badge">KIST</span><span class="brand-text">Student Portal</span></a></div>
+<ul class="sidebar-menu">
+<li class="sidebar-item"><a href="dashboard.html" class="sidebar-link">📊 Dashboard</a></li>
+<li class="sidebar-item"><a href="study-zone.html" class="sidebar-link active">🧠 Study Zone</a></li>
+<li class="sidebar-item"><a href="leaderboard.html" class="sidebar-link">🏆 Leaderboard</a></li>
+<li class="sidebar-item"><a href="profile.html" class="sidebar-link">👤 My Profile</a></li>
+<li class="sidebar-item"><a href="notifications.html" class="sidebar-link">🔔 Notifications</a></li>
+</ul>
+<div class="sidebar-footer"><a href="#" class="sidebar-link" data-action="logout">🚪 Logout</a></div>
+</aside>
+<div class="portal-main">
+<header class="portal-topbar"><div class="portal-topbar-left"><button class="mobile-sidebar-toggle" id="btn-toggle-sidebar">☰</button><div class="portal-breadcrumb">Student Portal / Study Zone</div></div><div class="portal-topbar-right"><span id="student-name">Student</span></div></header>
+<main class="portal-content"><div class="sz-wrap">
+<section class="sz-hero"><h1>🧠 KIST Study Zone</h1><p>Practice questions, improve your speed and accuracy, and climb the campus leaderboard.</p><a href="leaderboard.html" class="btn btn-light">View Leaderboard →</a></section>
+<div class="sz-grid">
+<div class="sz-stat"><span class="sz-muted">Your total points</span><strong id="total-points">—</strong></div>
+<div class="sz-stat"><span class="sz-muted">Correct answers</span><strong id="total-correct">—</strong></div>
+<div class="sz-stat"><span class="sz-muted">Attempts</span><strong id="total-attempts">—</strong></div>
+</div>
+<section class="sz-card">
+<div class="sz-question-row"><div><h2>Available Questions</h2><p class="sz-muted">Choose a question and submit before the timer ends.</p></div>
+<select id="category" class="form-control" aria-label="Filter category"><option value="">All categories</option></select></div>
+<div id="question-list" class="sz-list"><p class="sz-muted">Loading questions…</p></div>
+</section>
+<section class="sz-card" id="quiz-panel" hidden style="margin-top:18px">
+<div class="sz-question-row"><span class="sz-muted" id="quiz-category">Question</span><span class="sz-timer" id="quiz-timer">--:--</span></div>
+<div class="sz-question" id="quiz-prompt"></div>
+<div id="quiz-options"></div>
+<div class="sz-actions"><button class="btn btn-primary" id="submit-answer" disabled>Submit Answer</button><button class="btn btn-outline" id="close-quiz">Close</button></div>
+<div id="quiz-result" class="sz-status" hidden aria-live="polite"></div>
+</section>
+</div></main>
+</div></div>
+<script>
+(()=>{
+'use strict';
+const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
+const $=id=>document.getElementById(id);
+let activeAttempt=null,selected=null,timer=null,deadline=0,questions=[];
+const headers=()=>({'Content-Type':'application/json','Authorization':'Bearer '+token});
+async function api(path,options={}){
+ const r=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})}});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(d.message||'Request failed ('+r.status+')');
+ return d;
+}
+function message(el,text){el.textContent=text;}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadQuestions(){
+ const category=$('category').value;
+ const data=await api('/api/study/questions'+(category?'?category='+encodeURIComponent(category):''));
+ questions=data.data||[];
+ const cats=[...new Set(questions.map(q=>q.category))];
+ const select=$('category'),current=select.value;
+ select.innerHTML='<option value="">All categories</option>'+cats.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
+ select.value=current;
+ const list=$('question-list');
+ if(!questions.length){list.innerHTML='<p class="sz-muted">No published questions available right now.</p>';return;}
+ list.innerHTML=questions.map(q=>'<div class="sz-question-row sz-card"><div><strong>'+escapeHtml(q.prompt)+'</strong><div class="sz-muted">'+escapeHtml(q.category)+' · '+q.points+' points · '+q.timeLimitSeconds+' seconds</div></div><button class="btn btn-primary" data-start="'+escapeHtml(q.id)+'">Start</button></div>').join('');
+ list.querySelectorAll('[data-start]').forEach(b=>b.addEventListener('click',()=>startQuestion(b.dataset.start)));
+}
+async function startQuestion(id){
+ try{
+  const d=await api('/api/study/questions/'+encodeURIComponent(id)+'/start',{method:'POST',body:'{}'});
+  activeAttempt=d.data;selected=null;
+  $('quiz-panel').hidden=false;$('quiz-result').hidden=true;
+  $('quiz-category').textContent=activeAttempt.category||'Question';
+  message($('quiz-prompt'),activeAttempt.prompt);
+  $('quiz-options').innerHTML=activeAttempt.options.map((o,i)=>'<button type="button" class="sz-option" data-option="'+i+'">'+String.fromCharCode(65+i)+'. '+escapeHtml(o)+'</button>').join('');
+  $('quiz-options').querySelectorAll('[data-option]').forEach(b=>b.addEventListener('click',()=>{
+    if($('submit-answer').disabled===false&&$('quiz-result').hidden){
+      selected=Number(b.dataset.option);
+      $('quiz-options').querySelectorAll('.sz-option').forEach(x=>x.classList.toggle('selected',x===b));
+      $('submit-answer').disabled=false;
+    }
+  }));
+  $('submit-answer').disabled=true;
+  deadline=Date.parse(activeAttempt.expiresAt);runTimer();
+  $('quiz-panel').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(e){alert(e.message);}
+}
+function runTimer(){
+ clearInterval(timer);
+ const tick=()=>{
+  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  $('quiz-timer').textContent=Math.floor(left/60).toString().padStart(2,'0')+':'+(left%60).toString().padStart(2,'0');
+  if(left<=0){clearInterval(timer);$('submit-answer').disabled=true;message($('quiz-result'),'Time expired. This attempt will not receive points.');$('quiz-result').hidden=false;}
+ };
+ tick();timer=setInterval(tick,500);
+}
+async function submit(){
+ if(!activeAttempt||selected===null)return;
+ $('submit-answer').disabled=true;clearInterval(timer);
+ try{
+  const d=await api('/api/study/attempts/'+encodeURIComponent(activeAttempt.attemptId)+'/submit',{method:'POST',body:JSON.stringify({selectedOption:selected})});
+  const x=d.data;
+  message($('quiz-result'),(x.correct?'Correct! ':'Not quite. ')+'Correct option: '+String.fromCharCode(65+x.correctOption)+'. Points earned: '+x.pointsAwarded+'. '+(x.explanation||''));
+  $('quiz-result').hidden=false;
+  $('quiz-options').querySelectorAll('.sz-option').forEach(b=>{b.disabled=true;if(Number(b.dataset.option)===x.correctOption)b.classList.add('selected');});
+  await loadScore();
+ }catch(e){message($('quiz-result'),e.message);$('quiz-result').hidden=false;}
+}
+async function loadScore(){
+ try{
+  const d=await api('/api/study/my-score'),rows=d.data||[];
+  $('total-points').textContent=rows.reduce((n,x)=>n+x.points,0);
+  $('total-correct').textContent=rows.reduce((n,x)=>n+x.correctAnswers,0);
+  $('total-attempts').textContent=rows.reduce((n,x)=>n+x.attempts,0);
+ }catch(e){console.warn(e);}
+}
+$('category').addEventListener('change',()=>loadQuestions().catch(e=>message($('question-list'),e.message)));
+$('submit-answer').addEventListener('click',submit);
+$('close-quiz').addEventListener('click',()=>{$('quiz-panel').hidden=true;clearInterval(timer);});
+if(!token){$('question-list').textContent='Please sign in to access Study Zone.';}
+else{loadQuestions().catch(e=>message($('question-list'),e.message));loadScore();}
+})();
+</script>
+<script src="../scripts/app.js"></script>
+</body></html>

@@ -255,8 +255,24 @@
     </div>
   </div>
 
+  <script src="../config/api-config.js"></script>
   <script src="../scripts/auth.js"></script>
   <script>
+    /* KIST_OWNER_WORKER_FETCH_WRAPPER */
+    (() => {
+      const base = (window.KIST_API_BASE_URL || '').replace(/\/$/, '');
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (resource, options) => {
+        if (typeof resource === 'string' && resource.startsWith('/api/')) {
+          if (!base) {
+            return Promise.reject(new Error('Worker API URL is not configured.'));
+          }
+          resource = base + resource;
+        }
+        return originalFetch(resource, options);
+      };
+    })();
+
     (function () {
       const token = localStorage.getItem('token') || localStorage.getItem('jwt');
       if (!token) {

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Question Management | KIST Owner</title>
+<link rel="stylesheet" href="../styles/style.css">
+<link rel="stylesheet" href="../styles/components.css">
+<link rel="stylesheet" href="../styles/responsive.css">
+<style>
+.manage{max-width:1100px;margin:28px auto;padding:16px}.panel{background:var(--bg-surface,#fff);border:1px solid var(--border-color,#ddd);border-radius:16px;padding:20px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.toolbar select,.toolbar input{padding:10px;border:1px solid var(--border-color,#ccc);border-radius:9px}
+.qcard{border:1px solid var(--border-color,#ddd);border-radius:13px;padding:16px;margin:12px 0}
+.meta{color:var(--text-muted,#777);font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{padding:9px 13px;border:0;border-radius:8px;cursor:pointer;font-weight:650}.publish{background:#187744;color:white}.draft{background:#e8a72a;color:#241800}.delete{background:#a82e35;color:white}.refresh{background:#2455a0;color:white}
+.status{font-weight:700}.empty{padding:24px;text-align:center;color:var(--text-muted,#777)}
+#message{margin:12px 0}
+</style>
+</head>
+<body>
+<main class="manage"><section class="panel">
+<p class="meta">KIST DIGITAL CAMPUS / OWNER CONTROL</p>
+<h1>Study Zone Question Management</h1>
+<p class="meta">Review student and faculty submissions. Only published questions are visible to students for solving.</p>
+<div id="message" role="status"></div>
+<div class="toolbar">
+<select id="status"><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option></select>
+<select id="category"><option value="">All categories</option><option>GENERAL</option><option>APTITUDE</option><option>REASONING</option><option>PROGRAMMING</option><option>MATHEMATICS</option><option>SCIENCE</option><option>ENGLISH</option><option>PLACEMENT</option></select>
+<button class="refresh" id="refresh">Refresh questions</button>
+</div>
+<div id="questions"><div class="empty">Loading questions...</div></div>
+</section></main>
+<script>
+(()=>{
+const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
+const list=document.getElementById('questions'),msg=document.getElementById('message');
+const headers={'Authorization':'Bearer '+(token||'')};
+function say(t,ok=true){msg.textContent=t;msg.style.color=ok?'#187744':'#b3261e';}
+function el(tag,cls,txt){const x=document.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=txt;return x;}
+async function load(){
+ if(!token){list.replaceChildren(el('div','empty','Please sign in as Owner/Admin.'));return;}
+ list.replaceChildren(el('div','empty','Loading...'));
+ try{
+  const params=new URLSearchParams();if(document.getElementById('category').value)params.set('category',document.getElementById('category').value);
+  const r=await fetch(API+'/api/study/questions?'+params,{headers});
+  const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||'Could not load questions.');
+  let rows=d.data||[];const st=document.getElementById('status').value;if(st)rows=rows.filter(q=>q.status===st);
+  list.replaceChildren();
+  if(!rows.length){list.append(el('div','empty','No questions found.'));return;}
+  rows.forEach(q=>{
+   const card=el('article','qcard'),title=el('h3','',q.prompt);
+   const meta=el('p','meta',`${q.category} · ${q.points} points · ${q.timeLimitSeconds||60}s · ${q.status}`);
+   const opts=el('ol');(q.options||[]).forEach(o=>opts.append(el('li','',o)));
+   const actions=el('div','actions');
+   const pub=el('button','publish','Publish');pub.disabled=q.status==='PUBLISHED';
+   pub.onclick=()=>changeStatus(q.id,'PUBLISHED');
+   const dr=el('button','draft','Move to draft');dr.disabled=q.status==='DRAFT';
+   dr.onclick=()=>changeStatus(q.id,'DRAFT');
+   const del=el('button','delete','Delete');del.onclick=()=>removeQuestion(q.id);
+   actions.append(pub,dr,del);card.append(title,meta,opts,actions);list.append(card);
+  });
+ }catch(e){list.replaceChildren(el('div','empty',e.message));}
+}
+async function changeStatus(id,status){
+ try{const r=await fetch(API+'/api/study/questions/'+encodeURIComponent(id)+'/status',{method:'PATCH',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({status})});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||'Update failed.');say('Question status updated.');load();}catch(e){say(e.message,false);}
+}
+async function removeQuestion(id){
+ if(!confirm('Delete this question permanently? Questions with attempts cannot be deleted.'))return;
+ try{const r=await fetch(API+'/api/study/questions/'+encodeURIComponent(id),{method:'DELETE',headers});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||'Delete failed.');say('Question deleted.');load();}catch(e){say(e.message,false);}
+}
+document.getElementById('refresh').onclick=load;
+document.getElementById('status').onchange=load;
+document.getElementById('category').onchange=load;
+load();
+})();
+</script>
+</body>
+</html>

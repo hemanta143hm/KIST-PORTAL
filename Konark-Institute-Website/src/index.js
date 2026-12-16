@@ -5,6 +5,7 @@ import { handleStep7 } from "./step7.js";
 import { handleStep8 } from "./step8.js";
 import { handleStep10 } from "./step10.js";
 import { handleStep13 } from "./step13.js";
+import { handleStep14 } from "./step14.js";
 import { handleStep9 } from "./step9.js";
 import { handleStep11 } from "./step11.js";
 import { handleStep12 } from "./step12.js";
@@ -1453,6 +1454,9 @@ export default {
 
       const step13Response = await handleStep13({ request, env, path, url, corsHeaders, verifyAuthToken });
       if (step13Response) return step13Response;
+
+      const step14Response = await handleStep14({ request, env, path, corsHeaders, verifyAuthToken });
+      if (step14Response) return step14Response;
 
       const step11Response = await handleStep11({ request, env, path, url, corsHeaders, verifyAuthToken });
       if (step11Response) return step11Response;

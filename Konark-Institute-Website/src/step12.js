@@ -30,8 +30,16 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
  const student=user.role==='STUDENT'?await getOne(db,'SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1',user.userId,key):null;
  const faculty=staff&&!owner?await getOne(db,'SELECT * FROM d1_faculty WHERE user_id IN (?,?) LIMIT 1',user.userId,key):null;
  const studentUserId=student?.user_id||user.userId,facultyUserId=faculty?.user_id||user.userId;
+ const notificationAllowed=async(recipientId,type='SYSTEM')=>{
+  if(!recipientId)return false;
+  const pref=await getOne(db,'SELECT notice_enabled,system_enabled FROM d1_notification_preferences WHERE user_id=?',recipientId);
+  if(!pref)return true;
+  return String(type).toUpperCase()==='NOTICE'
+    ? Number(pref.notice_enabled)!==0
+    : Number(pref.system_enabled)!==0;
+ };
  const notify=async(recipientId,title,message,type='SYSTEM',priority='NORMAL',actionUrl='')=>{
-  if(!recipientId)return;
+  if(!recipientId||!await notificationAllowed(recipientId,type))return;
   await db.prepare('INSERT INTO d1_notification(id,notification_id,user_id,title,message,notification_type,priority,action_url,is_read,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,0,?,?)').bind(crypto.randomUUID(),makeId('KISTNTF'),recipientId,clean(title,200),clean(message,2000),type,priority,clean(actionUrl,500),now,now).run();
  };
  const noticeVisible=async(n)=>{
@@ -59,8 +67,23 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
    if(t==='PROGRAM'){where.push('s.program_id=?');args.push(n.target_program_id);}if(t==='BRANCH'){where.push('s.branch_id=?');args.push(n.target_branch_id);}if(t==='ACADEMIC_YEAR'){where.push('s.academic_year_id=?');args.push(n.target_academic_year_id);}if(t==='SEMESTER'){where.push('s.semester_id=?');args.push(n.target_semester_id);}if(t==='SECTION'){where.push('s.section=?');args.push(n.target_section);}if(t==='STUDENT_SPECIFIC'){where.push('(s.id=? OR s.student_id=? OR s.user_id=?)');args.push(n.target_student_id,n.target_student_id,n.target_student_id);}
    recipients=await getAll(db,`SELECT u.id FROM d1_user u JOIN d1_student s ON s.user_id=u.id WHERE ${where.join(' AND ')}`,...args);
   }else if(t==='FACULTY')recipients=await getAll(db,"SELECT id FROM d1_user WHERE role='TEACHER' AND status='ACTIVE'");
-  else if(t==='FACULTY_SPECIFIC')recipients=await getAll(db,'SELECT user_id AS id FROM d1_faculty WHERE id=? OR faculty_id=? OR user_id=?',n.target_faculty_id,n.target_faculty_id,n.target_faculty_id);
-  for(let i=0;i<recipients.length;i+=80){const batch=recipients.slice(i,i+80).map(r=>db.prepare('INSERT INTO d1_notification(id,notification_id,user_id,notice_id,title,message,notification_type,priority,action_url,is_read,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,0,?,?)').bind(crypto.randomUUID(),makeId('KISTNTF'),r.id,n.id,n.title,n.summary||n.title,'NOTICE',n.priority||'NORMAL',`/notice-details.html?id=${encodeURIComponent(n.notice_id||n.id)}`,now,now));if(batch.length)await db.batch(batch);}
+  else if(t==='FACULTY_SPECIFIC')recipients=await getAll(db,"SELECT f.user_id AS id FROM d1_faculty f JOIN d1_user u ON u.id=f.user_id WHERE u.status='ACTIVE' AND (f.id=? OR f.faculty_id=? OR f.user_id=?)",n.target_faculty_id,n.target_faculty_id,n.target_faculty_id);
+  const eligibleRecipients=[];
+  for(const recipient of recipients){
+   if(await notificationAllowed(recipient.id,'NOTICE'))eligibleRecipients.push(recipient);
+  }
+  recipients=eligibleRecipients;
+  for(let i=0;i<recipients.length;i+=80){
+   const batch=recipients.slice(i,i+80).map(r=>db.prepare(
+    'INSERT INTO d1_notification(id,notification_id,user_id,notice_id,title,message,notification_type,priority,action_url,is_read,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,0,?,? WHERE NOT EXISTS (SELECT 1 FROM d1_notification WHERE user_id=? AND notice_id=?)'
+   ).bind(
+    crypto.randomUUID(),makeId('KISTNTF'),r.id,n.id,n.title,
+    n.summary||n.title,'NOTICE',n.priority||'NORMAL',
+    `/notice-details.html?id=${encodeURIComponent(n.notice_id||n.id)}`,
+    now,now,r.id,n.id
+   ));
+   if(batch.length)await db.batch(batch);
+  }
  };
 
  // Notices: audience-filtered, owner-managed, D1 metadata + private Google Drive attachments.
@@ -105,14 +128,62 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
  }
 
  // Notifications: private per-user inbox, read state and device token registration.
+ const shapeNotification = r => ({
+  ...r,
+  notificationId:r.notification_id,
+  userId:r.user_id,
+  noticeId:r.notice_id,
+  notificationType:r.notification_type||'NOTICE',
+  actionUrl:r.action_url||'',
+  isRead:Boolean(r.is_read),
+  readAt:r.read_at,
+  createdAt:r.created_at,
+  updatedAt:r.updated_at
+ });
  if(path.startsWith('/api/notifications')){
+  if(path==='/api/notifications/preferences'&&request.method==='GET'){
+   const pref=await getOne(db,'SELECT notice_enabled,system_enabled,updated_at FROM d1_notification_preferences WHERE user_id=?',user.userId);
+   const preferences={
+    noticeEnabled:pref?Number(pref.notice_enabled)!==0:true,
+    systemEnabled:pref?Number(pref.system_enabled)!==0:true
+   };
+   return json({success:true,preferences,data:preferences},200,corsHeaders);
+  }
+  if(path==='/api/notifications/preferences'&&request.method==='PUT'){
+   const b=await request.json().catch(()=>null);
+   if(!b||typeof b!=='object'||Array.isArray(b)||
+      (('noticeEnabled' in b)&&typeof b.noticeEnabled!=='boolean')||
+      (('systemEnabled' in b)&&typeof b.systemEnabled!=='boolean')||
+      (!('noticeEnabled' in b)&&!('systemEnabled' in b))){
+    return json({success:false,message:'Provide valid boolean notification preferences.'},400,corsHeaders);
+   }
+   const current=await getOne(db,'SELECT notice_enabled,system_enabled FROM d1_notification_preferences WHERE user_id=?',user.userId);
+   const noticeEnabled='noticeEnabled' in b?Number(b.noticeEnabled):Number(current?.notice_enabled??1);
+   const systemEnabled='systemEnabled' in b?Number(b.systemEnabled):Number(current?.system_enabled??1);
+   await db.prepare('INSERT INTO d1_notification_preferences(user_id,notice_enabled,system_enabled,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET notice_enabled=excluded.notice_enabled,system_enabled=excluded.system_enabled,updated_at=excluded.updated_at')
+    .bind(user.userId,noticeEnabled,systemEnabled,now).run();
+   const preferences={noticeEnabled:!!noticeEnabled,systemEnabled:!!systemEnabled};
+   return json({success:true,message:'Notification preferences saved.',preferences,data:preferences},200,corsHeaders);
+  }
+
   if(path==='/api/notifications/unread-count'&&request.method==='GET'){const r=await getOne(db,'SELECT COUNT(*) n FROM d1_notification WHERE user_id=? AND is_read=0',user.userId);return json({success:true,count:r?.n||0,unreadCount:r?.n||0},200,corsHeaders);}
-  if(path==='/api/notifications/owner/stats'&&request.method==='GET'){if(!owner)return json({success:false,message:'Owner access required.'},403,corsHeaders);const r=await getOne(db,'SELECT COUNT(*) total,SUM(is_read=0) unread,SUM(is_read=1) read FROM d1_notification');return json({success:true,stats:r},200,corsHeaders);}
+  if(path==='/api/notifications/owner/stats'&&request.method==='GET'){
+   if(!owner)return json({success:false,message:'Owner access required.'},403,corsHeaders);
+   const totals=await getOne(db,"SELECT COUNT(*) AS totalNotifications,COALESCE(SUM(is_read=1),0) AS totalRead,COALESCE(SUM(is_read=0),0) AS totalUnread,COALESCE(SUM(notification_type='NOTICE'),0) AS noticeGeneratedCount FROM d1_notification");
+   const tokens=await getOne(db,'SELECT COUNT(*) AS activeDeviceTokens FROM d1_device_token WHERE is_active=1');
+   const typeRows=await getAll(db,'SELECT notification_type,COUNT(*) AS total FROM d1_notification GROUP BY notification_type');
+   const priorityRows=await getAll(db,'SELECT priority,COUNT(*) AS total FROM d1_notification GROUP BY priority');
+   const recent=await getAll(db,'SELECT notification_id,title,user_id,notification_type,priority,is_read,created_at FROM d1_notification ORDER BY created_at DESC LIMIT 20');
+   const typeBreakdown=Object.fromEntries(typeRows.map(x=>[x.notification_type||'NOTICE',Number(x.total||0)]));
+   const priorityBreakdown=Object.fromEntries(priorityRows.map(x=>[x.priority||'NORMAL',Number(x.total||0)]));
+   const recentLogs=recent.map(x=>({notificationId:x.notification_id,title:x.title,userId:x.user_id,notificationType:x.notification_type||'NOTICE',priority:x.priority||'NORMAL',isRead:Boolean(x.is_read),createdAt:x.created_at}));
+   return json({success:true,stats:{...totals,activeDeviceTokens:Number(tokens?.activeDeviceTokens||0),typeBreakdown,priorityBreakdown,recentLogs,total:Number(totals?.totalNotifications||0),unread:Number(totals?.totalUnread||0),read:Number(totals?.totalRead||0)}},200,corsHeaders);
+  }
   if(path==='/api/notifications/device-token'&&(request.method==='POST'||request.method==='DELETE')){const b=await request.json(),token=clean(b.token,4096);if(!token||token.length<20)return json({success:false,message:'A valid device token is required.'},400,corsHeaders);if(request.method==='POST'){const platform=clean(b.platform||'ANDROID',20).toUpperCase();if(!['ANDROID','IOS','WEB'].includes(platform))return json({success:false,message:'Unsupported device platform.'},400,corsHeaders);await db.prepare('INSERT INTO d1_device_token(id,user_id,token,platform,device_name,is_active,last_seen_at,created_at,updated_at) VALUES(?,?,?,?,?,1,?,?,?) ON CONFLICT(user_id,token) DO UPDATE SET platform=excluded.platform,device_name=excluded.device_name,is_active=1,last_seen_at=excluded.last_seen_at,updated_at=excluded.updated_at').bind(crypto.randomUUID(),user.userId,token,platform,clean(b.deviceName,100),now,now,now).run();return json({success:true,message:'Device token registered. Push delivery requires an FCM/APNs provider configuration.'},200,corsHeaders);}await db.prepare('UPDATE d1_device_token SET is_active=0,updated_at=? WHERE user_id=? AND token=?').bind(now,user.userId,token).run();return json({success:true,message:'Device token unregistered.'},200,corsHeaders);}
   if(path==='/api/notifications/read-all'&&request.method==='POST'){await db.prepare('UPDATE d1_notification SET is_read=1,read_at=?,updated_at=? WHERE user_id=? AND is_read=0').bind(now,now,user.userId).run();return json({success:true,message:'All notifications marked as read.'},200,corsHeaders);}
-  if(path==='/api/notifications'&&request.method==='GET'){const status=url.searchParams.get('status')||'all',type=url.searchParams.get('type'),priority=url.searchParams.get('priority'),search=clean(url.searchParams.get('search'),120),where=['user_id=?'],args=[user.userId];if(status==='unread')where.push('is_read=0');else if(status==='read')where.push('is_read=1');if(type&&type.toUpperCase()!=='ALL'){where.push('notification_type=?');args.push(type.toUpperCase());}if(priority&&priority.toUpperCase()!=='ALL'){where.push('priority=?');args.push(priority.toUpperCase());}if(search){where.push('(lower(title) LIKE ? OR lower(message) LIKE ? OR lower(notification_id) LIKE ?)');const q=`%${search.toLowerCase()}%`;args.push(q,q,q);}const clause=where.join(' AND '),total=(await getOne(db,`SELECT COUNT(*) n FROM d1_notification WHERE ${clause}`,...args))?.n||0,rows=await getAll(db,`SELECT * FROM d1_notification WHERE ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,...args,limit,offset),unread=(await getOne(db,'SELECT COUNT(*) n FROM d1_notification WHERE user_id=? AND is_read=0',user.userId))?.n||0;return json({success:true,data:rows,notifications:rows,unreadCount:unread,page,limit,total,totalPages:Math.ceil(total/limit)||1},200,corsHeaders);}
+  if(path==='/api/notifications'&&request.method==='GET'){const status=url.searchParams.get('status')||'all',type=url.searchParams.get('type'),priority=url.searchParams.get('priority'),search=clean(url.searchParams.get('search'),120),where=['user_id=?'],args=[user.userId];if(status==='unread')where.push('is_read=0');else if(status==='read')where.push('is_read=1');if(type&&type.toUpperCase()!=='ALL'){where.push('notification_type=?');args.push(type.toUpperCase());}if(priority&&priority.toUpperCase()!=='ALL'){where.push('priority=?');args.push(priority.toUpperCase());}if(search){where.push('(lower(title) LIKE ? OR lower(message) LIKE ? OR lower(notification_id) LIKE ?)');const q=`%${search.toLowerCase()}%`;args.push(q,q,q);}const clause=where.join(' AND '),total=(await getOne(db,`SELECT COUNT(*) n FROM d1_notification WHERE ${clause}`,...args))?.n||0,rawRows=await getAll(db,`SELECT * FROM d1_notification WHERE ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,...args,limit,offset),rows=rawRows.map(shapeNotification),unread=(await getOne(db,'SELECT COUNT(*) n FROM d1_notification WHERE user_id=? AND is_read=0',user.userId))?.n||0,totalPages=Math.ceil(total/limit)||1;return json({success:true,data:rows,notifications:rows,unreadCount:unread,page,limit,total,totalPages,pagination:{page,limit,total,totalPages}},200,corsHeaders);}
   const nr=path.match(/^\/api\/notifications\/([^/]+)\/read$/);if(nr&&request.method==='POST'||nr&&request.method==='PATCH'){const r=await getOne(db,'SELECT * FROM d1_notification WHERE (id=? OR notification_id=?) AND user_id=?',nr[1],nr[1],user.userId);if(!r)return json({success:false,message:'Notification not found.'},404,corsHeaders);await db.prepare('UPDATE d1_notification SET is_read=1,read_at=?,updated_at=? WHERE id=?').bind(now,now,r.id).run();return json({success:true,message:'Notification marked as read.'},200,corsHeaders);}
-  const nd=path.match(/^\/api\/notifications\/([^/]+)$/);if(nd&&request.method==='GET'){const r=await getOne(db,'SELECT * FROM d1_notification WHERE (id=? OR notification_id=?) AND user_id=?',nd[1],nd[1],user.userId);if(!r)return json({success:false,message:'Notification not found.'},404,corsHeaders);await db.prepare('UPDATE d1_notification SET is_read=1,read_at=?,updated_at=? WHERE id=?').bind(now,now,r.id).run();return json({success:true,notification:r},200,corsHeaders);}
+  const nd=path.match(/^\/api\/notifications\/([^/]+)$/);if(nd&&request.method==='GET'){const r=await getOne(db,'SELECT * FROM d1_notification WHERE (id=? OR notification_id=?) AND user_id=?',nd[1],nd[1],user.userId);if(!r)return json({success:false,message:'Notification not found.'},404,corsHeaders);await db.prepare('UPDATE d1_notification SET is_read=1,read_at=?,updated_at=? WHERE id=?').bind(now,now,r.id).run();const notification=shapeNotification({...r,is_read:1,read_at:now,updated_at:now});return json({success:true,notification,data:notification},200,corsHeaders);}
   return json({success:false,message:'Route or method not found.'},404,corsHeaders);
  }
 

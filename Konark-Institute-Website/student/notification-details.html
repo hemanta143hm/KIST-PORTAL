@@ -176,7 +176,7 @@
           }
 
           const data = await res.json();
-          if (!data.success || !data.data) {
+          if (!data.success || !(data.data || data.notification)) {
             container.innerHTML = `
               <div class="detail-card" style="text-align: center;">
                 <h2 style="color: #ef4444;">Notification Not Found</h2>
@@ -187,7 +187,7 @@
             return;
           }
 
-          renderDetails(data.data);
+          renderDetails(data.data || data.notification);
         } catch (err) {
           console.error('Error loading notification details:', err);
           container.innerHTML = `

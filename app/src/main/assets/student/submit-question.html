@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Share a Question | KIST Study Zone</title>
+<link rel="stylesheet" href="../styles/style.css">
+<link rel="stylesheet" href="../styles/components.css">
+<link rel="stylesheet" href="../styles/responsive.css">
+<style>
+.study-wrap{max-width:850px;margin:32px auto;padding:20px}
+.study-card{background:var(--bg-surface,#fff);border:1px solid var(--border-color,#ddd);border-radius:18px;padding:24px;box-shadow:0 8px 28px #0000000c}
+.study-wrap h1{margin:0 0 8px}.muted{color:var(--text-muted,#777)}
+.study-form{display:grid;gap:15px;margin-top:22px}
+.study-form label{display:grid;gap:7px;font-weight:600}
+.study-form input,.study-form textarea,.study-form select{width:100%;padding:12px;border:1px solid var(--border-color,#ccc);border-radius:10px;background:var(--bg-main,#fff);color:var(--text-main,inherit);font:inherit}
+.study-form textarea{min-height:110px;resize:vertical}
+.options{display:grid;gap:10px}.option-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.option-row input{min-width:0}.correct{display:flex!important;align-items:center;gap:6px;font-size:13px}
+.study-btn{padding:13px 18px;border:0;border-radius:10px;background:var(--kist-primary,#174ea6);color:white;font-weight:700;cursor:pointer}
+.study-btn:disabled{opacity:.6;cursor:wait}
+.notice{padding:12px;border-radius:10px;display:none}.notice.ok{display:block;background:#e8f7ed;color:#176534}.notice.err{display:block;background:#ffeded;color:#9d2525}
+@media(max-width:600px){.study-wrap{padding:12px;margin:15px auto}.study-card{padding:17px}}
+</style>
+</head>
+<body>
+<main class="study-wrap">
+<div class="study-card">
+<p class="muted">KIST DIGITAL CAMPUS / STUDY ZONE</p>
+<h1>Share a Study Question</h1>
+<p class="muted">Share a useful MCQ with other KIST students. Your question will be reviewed before it appears in the public Study Zone.</p>
+<div id="message" class="notice" role="status"></div>
+<form id="questionForm" class="study-form">
+<label>Category
+<select name="category" required>
+<option value="GENERAL">General</option><option value="APTITUDE">Aptitude</option>
+<option value="REASONING">Reasoning</option><option value="PROGRAMMING">Programming</option>
+<option value="MATHEMATICS">Mathematics</option><option value="SCIENCE">Science</option>
+<option value="ENGLISH">English</option><option value="PLACEMENT">Placement</option>
+</select></label>
+<label>Question
+<textarea name="prompt" maxlength="3000" required placeholder="Write your question clearly..."></textarea></label>
+<div><strong>Answer options</strong><p class="muted">Add 2 to 6 options and select the correct answer.</p></div>
+<div id="options" class="options"></div>
+<button type="button" id="addOption" class="study-btn" style="background:#536477">+ Add option</button>
+<label>Points
+<input name="points" type="number" min="1" max="1000" value="10" required></label>
+<label>Time limit (seconds)
+<input name="timeLimitSeconds" type="number" min="10" max="600" value="60" required></label>
+<label>Explanation (optional)
+<textarea name="explanation" maxlength="2000" placeholder="Explain why the selected answer is correct..."></textarea></label>
+<button class="study-btn" id="submitBtn" type="submit">Submit question for review</button>
+<a href="study-zone.html">← Back to Study Zone</a>
+</form>
+</div>
+</main>
+<script>
+(()=>{
+const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
+const box=document.getElementById('options'),form=document.getElementById('questionForm');
+const msg=document.getElementById('message');
+function message(t,ok){msg.textContent=t;msg.className='notice '+(ok?'ok':'err');}
+function addOption(value=''){
+ if(box.children.length>=6)return;
+ const i=box.children.length,row=document.createElement('div');row.className='option-row';
+ const input=document.createElement('input');input.required=true;input.maxLength=500;input.placeholder='Option '+(i+1);input.value=value;input.dataset.option='1';
+ const label=document.createElement('label');label.className='correct';
+ const radio=document.createElement('input');radio.type='radio';radio.name='correctOption';radio.value=i;radio.required=i===0;if(i===0)radio.checked=true;
+ label.append(radio,document.createTextNode(' Correct'));
+ const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove option');remove.onclick=()=>{row.remove();[...box.children].forEach((r,n)=>{r.querySelector('input[data-option]').placeholder='Option '+(n+1);r.querySelector('input[type=radio]').value=n;});};
+ row.append(input,label,remove);box.append(row);
+}
+addOption();addOption();addOption();addOption();
+document.getElementById('addOption').onclick=()=>addOption();
+form.addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(!token){message('Please sign in to submit a question.',false);return;}
+ const opts=[...box.querySelectorAll('input[data-option]')].map(x=>x.value.trim());
+ const selected=form.querySelector('input[name=correctOption]:checked');
+ if(opts.length<2||opts.some(x=>!x)||!selected){message('Add at least two options and select the correct answer.',false);return;}
+ const b=document.getElementById('submitBtn');b.disabled=true;b.textContent='Submitting...';
+ const fd=new FormData(form);
+ const payload={category:fd.get('category'),prompt:fd.get('prompt'),options:opts,correctOption:Number(selected.value),points:Number(fd.get('points')),timeLimitSeconds:Number(fd.get('timeLimitSeconds')),explanation:fd.get('explanation')};
+ try{
+  const r=await fetch(API+'/api/study/questions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});
+  const d=await r.json();
+  if(!r.ok||!d.success)throw new Error(d.message||'Submission failed.');
+  message('Question submitted successfully. It is saved as a draft for review.',true);
+  form.reset();box.innerHTML='';for(let i=0;i<4;i++)addOption();form.elements.points.value=10;form.elements.timeLimitSeconds.value=60;
+ }catch(err){message(err.message,false);}
+ finally{b.disabled=false;b.textContent='Submit question for review';}
+});
+})();
+</script>
+</body>
+</html>

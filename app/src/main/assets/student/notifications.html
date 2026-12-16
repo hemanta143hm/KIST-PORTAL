@@ -325,6 +325,30 @@
         </div>
 
         <!-- Notification List Container -->
+
+        <!-- Notification Preferences -->
+        <section class="card" id="notification-preferences-card" style="margin-bottom:1.5rem;">
+          <div class="card-body" style="padding:1.25rem;">
+            <div style="display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0 0 .35rem;">Notification Preferences</h3>
+                <p style="margin:0;color:var(--text-muted);font-size:.85rem;">Choose which in-app alerts you want to receive.</p>
+              </div>
+              <span id="notification-preferences-status" role="status" style="font-size:.8rem;color:var(--text-muted);">Loading settings...</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-top:1rem;">
+              <label style="display:flex;align-items:center;gap:.65rem;padding:.85rem;border:1px solid var(--border-color);border-radius:10px;">
+                <input type="checkbox" id="pref-notice-enabled" checked>
+                <span><strong>Notice Alerts</strong><small style="display:block;color:var(--text-muted);">College notices and circulars</small></span>
+              </label>
+              <label style="display:flex;align-items:center;gap:.65rem;padding:.85rem;border:1px solid var(--border-color);border-radius:10px;">
+                <input type="checkbox" id="pref-system-enabled" checked>
+                <span><strong>System Alerts</strong><small style="display:block;color:var(--text-muted);">Messages, discussions and other updates</small></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
         <div id="notification-list-container">
           <div style="text-align: center; padding: 3rem 1rem;">
             <div class="spinner" style="margin: 0 auto 1rem; width: 32px; height: 32px; border: 3px solid var(--border-color); border-top-color: var(--kist-primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
@@ -344,6 +368,7 @@
     </div>
   </div>
 
+  <script src="../config/api-config.js"></script>
   <script src="../scripts/auth.js"></script>
   <script>
     (function () {
@@ -368,6 +393,63 @@
       const btnPrevPage = document.getElementById('btn-prev-page');
       const btnNextPage = document.getElementById('btn-next-page');
       const paginationSummary = document.getElementById('pagination-summary');
+
+
+      // Notification preferences are stored per signed-in user in D1.
+      const noticePreference = document.getElementById('pref-notice-enabled');
+      const systemPreference = document.getElementById('pref-system-enabled');
+      const preferenceStatus = document.getElementById('notification-preferences-status');
+
+      async function loadNotificationPreferences() {
+        try {
+          const response = await fetch('/api/notifications/preferences', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) throw new Error(result.message || 'Unable to load preferences.');
+          const p = result.preferences || result.data || {};
+          noticePreference.checked = p.noticeEnabled !== false;
+          systemPreference.checked = p.systemEnabled !== false;
+          preferenceStatus.textContent = 'Settings loaded';
+        } catch (error) {
+          preferenceStatus.textContent = 'Could not load settings';
+          console.error('Notification preference load failed:', error);
+        }
+      }
+
+      async function saveNotificationPreferences() {
+        noticePreference.disabled = true;
+        systemPreference.disabled = true;
+        preferenceStatus.textContent = 'Saving...';
+        try {
+          const response = await fetch('/api/notifications/preferences', {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              noticeEnabled: noticePreference.checked,
+              systemEnabled: systemPreference.checked,
+            }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) throw new Error(result.message || 'Unable to save preferences.');
+          preferenceStatus.textContent = 'Saved successfully';
+        } catch (error) {
+          preferenceStatus.textContent = 'Save failed — retry';
+          console.error('Notification preference save failed:', error);
+          await loadNotificationPreferences();
+        } finally {
+          noticePreference.disabled = false;
+          systemPreference.disabled = false;
+        }
+      }
+
+      noticePreference.addEventListener('change', saveNotificationPreferences);
+      systemPreference.addEventListener('change', saveNotificationPreferences);
+
+
 
       // Update unread count badge
       async function refreshUnreadBadge() {
@@ -433,7 +515,7 @@
           }
 
           renderNotifications(data.data || []);
-          updatePagination(data.pagination || { total: 0, page: 1, totalPages: 1 });
+          updatePagination(data.pagination || data || { total: 0, page: 1, totalPages: 1 });
           refreshUnreadBadge();
         } catch (err) {
           console.error('Error loading notifications:', err);
@@ -538,7 +620,8 @@
           });
           const data = await res.json();
           if (data.success) {
-            loadNotifications();
+            loadNotificationPreferences();
+      loadNotifications();
           }
         } catch (err) {
           console.error('Error marking as read:', err);
@@ -634,5 +717,6 @@
       loadNotifications();
     })();
   </script>
+  <script src="../scripts/app.js"></script>
 </body>
 </html>

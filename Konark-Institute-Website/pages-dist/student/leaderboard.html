@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Leaderboard | KIST Digital Campus</title>
+<link rel="stylesheet" href="../styles/style.css"><link rel="stylesheet" href="../styles/components.css"><link rel="stylesheet" href="../styles/responsive.css">
+<style>
+.lb-wrap{max-width:1050px;margin:auto}.lb-hero{padding:28px;border-radius:18px;background:linear-gradient(120deg,#102b57,#1767a8);color:#fff;margin-bottom:20px}
+.lb-card{background:var(--bg-card,#fff);border:1px solid var(--border-color,#ddd);border-radius:14px;padding:18px;overflow:auto}
+.lb-table{width:100%;border-collapse:collapse;min-width:570px}.lb-table th,.lb-table td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--border-color,#ddd)}
+.lb-table th{font-size:.82rem;color:var(--text-muted,#64748b)}.lb-rank{font-weight:800;color:var(--kist-primary,#174ea6)}.lb-top{font-weight:800}
+.lb-filter{max-width:260px;margin:10px 0 18px}
+</style>
+</head>
+<body class="portal-body">
+<div class="portal-layout">
+<aside class="portal-sidebar" id="portal-sidebar"><div class="sidebar-header"><a href="dashboard.html" class="sidebar-brand"><span class="brand-badge">KIST</span><span class="brand-text">KIST Digital Campus</span></a></div>
+<ul class="sidebar-menu"><li class="sidebar-item"><a href="dashboard.html" class="sidebar-link">📊 Dashboard</a></li><li class="sidebar-item"><a href="study-zone.html" class="sidebar-link">🧠 Study Zone</a></li><li class="sidebar-item"><a href="leaderboard.html" class="sidebar-link active">🏆 Leaderboard</a></li></ul></aside>
+<div class="portal-main"><header class="portal-topbar"><div class="portal-topbar-left"><button class="mobile-sidebar-toggle" id="btn-toggle-sidebar">☰</button><div class="portal-breadcrumb">KIST Digital Campus / Leaderboard</div></div></header>
+<main class="portal-content"><div class="lb-wrap">
+<section class="lb-hero"><h1>🏆 Campus Leaderboard</h1><p>Public Study Zone rankings based on verified answers and speed-based points.</p><a class="btn btn-light" href="study-zone.html">Go to Study Zone →</a></section>
+<label for="lb-category">Category</label><select id="lb-category" class="form-control lb-filter"><option value="">All categories</option></select>
+<section class="lb-card"><div id="lb-status" role="status">Loading leaderboard…</div>
+<table class="lb-table"><thead><tr><th>Rank</th><th>Student</th><th>Programme / Branch</th><th>Correct</th><th>Attempts</th><th>Points</th></tr></thead><tbody id="lb-body"></tbody></table></section>
+</div></main></div></div>
+<script>
+(()=>{
+'use strict';
+const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const $=id=>document.getElementById(id);
+async function load(){
+ const category=$('lb-category').value;
+ $('lb-status').textContent='Loading…';
+ try{
+  const r=await fetch(API+'/api/study/leaderboard'+(category?'?category='+encodeURIComponent(category):''));
+  const d=await r.json();if(!r.ok)throw Error(d.message||'Unable to load leaderboard.');
+  const rows=d.data||[];
+  $('lb-body').innerHTML=rows.map(x=>'<tr><td class="lb-rank">'+(x.rank<=3?['🥇','🥈','🥉'][x.rank-1]+' ':'')+'#'+x.rank+'</td><td class="'+(x.rank<=3?'lb-top':'')+'">'+esc(x.name)+'<div style="font-size:.78rem;color:var(--text-muted)">'+esc(x.studentCode)+'</div></td><td>'+esc(x.program)+' / '+esc(x.branch)+'</td><td>'+x.correctAnswers+'</td><td>'+x.attempts+'</td><td><strong>'+x.points+'</strong></td></tr>').join('');
+  $('lb-status').textContent=rows.length?rows.length+' ranked students':'No leaderboard scores yet.';
+  const cats=[...new Set(rows.map(x=>x.category).filter(Boolean))];
+  const sel=$('lb-category'),old=sel.value;
+  sel.innerHTML='<option value="">All categories</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('');
+  sel.value=old;
+ }catch(e){$('lb-status').textContent=e.message;}
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('lb-category').addEventListener('change',load);load();
+})();
+</script><script src="../scripts/app.js"></script>
+</body></html>
