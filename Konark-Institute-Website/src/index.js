@@ -1598,6 +1598,9 @@ export default {
       if (driveDownloadMatch && request.method === 'GET') {
         const authUser = await verifyAuthToken(request.headers.get('Authorization'), env);
         if (!authUser) return jsonResponse({ success: false, message: 'Unauthorized.' }, 401, corsHeaders);
+        if (!['OWNER', 'ADMIN', 'FACULTY', 'TEACHER', 'STUDENT'].includes(authUser.role)) {
+          return jsonResponse({ success: false, message: 'You do not have permission to download files.' }, 403, corsHeaders);
+        }
 
         const driveFileId = driveDownloadMatch[1];
         const material = await env.DB.prepare(
