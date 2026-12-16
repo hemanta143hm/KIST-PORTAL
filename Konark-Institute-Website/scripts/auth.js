@@ -211,11 +211,13 @@ const auth = {
     }
 
     const currentRole = this.getUserRole();
-    const normalizedRequired = (requiredRole || '').toUpperCase();
+    const normalizedRequired = (Array.isArray(requiredRole) ? requiredRole : [requiredRole])
+      .filter(Boolean)
+      .map(role => String(role).toUpperCase());
 
-    // 2. Enforce Role boundary (Student cannot view Owner or Teacher; Teacher cannot view Owner)
-    if (currentRole !== normalizedRequired) {
-      console.warn(`Role mismatch! Current: ${currentRole}, Required: ${normalizedRequired}. Redirecting to authorized dashboard.`);
+    // 2. Enforce the required role or roles.
+    if (!normalizedRequired.includes(currentRole)) {
+      console.warn(`Role mismatch! Current: ${currentRole}, Required: ${normalizedRequired.join(' / ')}. Redirecting to authorized dashboard.`);
       alert(`Access Restricted: Your role (${currentRole}) does not have permission to view this portal.`);
       this.redirectByRole(currentRole);
       return false;

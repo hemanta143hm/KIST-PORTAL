@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home Page Gallery | Owner Portal | KIST</title>
+  <link rel="stylesheet" href="../styles/style.css">
+  <link rel="stylesheet" href="../styles/components.css">
+  <link rel="stylesheet" href="../styles/responsive.css">
+  <style>
+    .gallery-panel{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:1.25rem;margin-bottom:1.5rem}
+    .gallery-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem}
+    .gallery-form label{display:block;font-size:.85rem;font-weight:700;margin-bottom:.35rem}
+    .gallery-form input,.gallery-form select,.gallery-form textarea{width:100%;padding:.7rem;border:1px solid #cbd5e1;border-radius:6px}
+    .gallery-form textarea{min-height:75px}
+    .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1rem}
+    .gallery-card{border:1px solid #e2e8f0;border-radius:9px;overflow:hidden;background:#fff}
+    .gallery-card img{width:100%;height:165px;object-fit:cover;background:#f1f5f9}
+    .gallery-card-body{padding:1rem}
+    .gallery-card-body h3{font-size:1rem;margin:0 0 .4rem}
+    .gallery-card-body p{font-size:.85rem;color:#64748b;margin:.35rem 0}
+    .gallery-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
+    .gallery-actions button{padding:.45rem .7rem;border:0;border-radius:5px;cursor:pointer}
+    .gallery-status{font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:20px;background:#fef3c7;color:#92400e}
+    .gallery-status.published{background:#dcfce7;color:#166534}
+    #gallery-message{margin:.75rem 0;font-size:.9rem}
+    @media(max-width:600px){.gallery-panel{padding:1rem}.gallery-grid{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+<div class="portal-layout">
+  <aside class="portal-sidebar" id="portal-sidebar">
+    <div class="sidebar-header">
+      <img src="../assets/logos/kist_logo.svg" alt="KIST Logo" width="36" height="36">
+      <div><div class="sidebar-brand-name">KIST Portal</div><div class="sidebar-brand-sub">Owner / Admin</div></div>
+    </div>
+    <ul class="sidebar-nav">
+      <li class="sidebar-item"><a href="dashboard.html" class="sidebar-link"><span class="sidebar-icon">📊</span><span>Dashboard</span></a></li>
+      <li class="sidebar-item"><a href="library.html" class="sidebar-link"><span class="sidebar-icon">📚</span><span>Library</span></a></li>
+      <li class="sidebar-item"><a href="placement.html" class="sidebar-link"><span class="sidebar-icon">💼</span><span>Placements</span></a></li>
+      <li class="sidebar-item"><a href="scholarship.html" class="sidebar-link"><span class="sidebar-icon">🎓</span><span>Scholarships</span></a></li>
+      <li class="sidebar-item"><a href="gallery.html" class="sidebar-link active"><span class="sidebar-icon">🖼️</span><span>Home Page Gallery</span></a></li>
+      <li class="sidebar-item"><a href="events.html" class="sidebar-link"><span class="sidebar-icon">🎪</span><span>Events</span></a></li>
+    </ul>
+  </aside>
+
+  <div class="portal-main">
+    <header class="portal-header">
+      <div class="header-left"><h1 class="header-title">Home Page Gallery</h1></div>
+    </header>
+
+    <main class="portal-content">
+      <section class="gallery-panel">
+        <h2 style="margin-top:0">Upload Photos</h2>
+        <p style="color:#64748b;font-size:.9rem">Select multiple photos. New uploads remain hidden until you publish them.</p>
+        <form id="gallery-upload-form">
+          <div class="gallery-form">
+            <div>
+              <label for="gallery-files">Choose Photos *</label>
+              <input id="gallery-files" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
+              <small>JPG, PNG or WebP. Maximum 10 MB per photo.</small>
+            </div>
+            <div>
+              <label for="gallery-category">Category *</label>
+              <select id="gallery-category" required>
+                <option value="CAMPUS">Campus</option>
+                <option value="ACHIEVEMENTS">Achievements</option>
+                <option value="WINNERS">Winners / Prize Distribution</option>
+                <option value="EVENTS">Functions / Events</option>
+                <option value="STUDENT_ACTIVITIES">Student Activities</option>
+              </select>
+            </div>
+            <div>
+              <label for="gallery-description">Description (optional)</label>
+              <textarea id="gallery-description" placeholder="Write a short description"></textarea>
+            </div>
+          </div>
+          <p id="gallery-message" role="status" aria-live="polite"></p>
+          <button class="btn btn-primary" id="gallery-upload-btn" type="submit">Upload Selected Photos</button>
+        </form>
+      </section>
+
+      <section class="gallery-panel">
+        <h2 style="margin-top:0">Manage Gallery Photos</h2>
+        <p style="color:#64748b;font-size:.9rem">Edit captions, change categories, publish, hide or delete photos.</p>
+        <div id="gallery-list" class="gallery-grid">Loading gallery...</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="../scripts/app.js"></script>
+<script src="../config/api-config.js"></script>
+<script src="../scripts/api.js"></script>
+<script src="../scripts/auth.js"></script>
+<script>
+  const categoryNames = {
+    CAMPUS: 'Campus',
+    ACHIEVEMENTS: 'Achievements',
+    WINNERS: 'Winners / Prize Distribution',
+    EVENTS: 'Functions / Events',
+    STUDENT_ACTIVITIES: 'Student Activities'
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!window.auth.protectPage(['OWNER', 'ADMIN'])) return;
+    loadGallery();
+  });
+
+  const messageBox = document.getElementById('gallery-message');
+
+  function showMessage(message, error = false) {
+    messageBox.textContent = message;
+    messageBox.style.color = error ? '#b91c1c' : '#166534';
+  }
+
+  async function loadGallery() {
+    const list = document.getElementById('gallery-list');
+    list.textContent = 'Loading gallery...';
+    try {
+      const res = await api.get('/api/gallery/manage');
+      if (!res.success) throw new Error(res.message || 'Could not load gallery.');
+      renderGallery(res.data || []);
+    } catch (err) {
+      list.textContent = err.message;
+    }
+  }
+
+  const galleryPreviewUrls = new Set();
+
+  function clearGalleryPreviewUrls() {
+    galleryPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    galleryPreviewUrls.clear();
+  }
+
+  async function loadGalleryPreview(img, item) {
+    try {
+      const token = api.getToken();
+      if (!token) throw new Error('Session expired.');
+
+      const apiBase = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
+      const imageUrl = new URL(item.imageUrl, apiBase || window.location.origin);
+      const response = await fetch(imageUrl.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'image/*' },
+        credentials: 'omit'
+      });
+
+      if (!response.ok) throw new Error('Image unavailable.');
+      const blob = await response.blob();
+      if (!blob.size) throw new Error('Empty image.');
+
+      const objectUrl = URL.createObjectURL(blob);
+      if (!img.isConnected) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      galleryPreviewUrls.add(objectUrl);
+      img.src = objectUrl;
+    } catch (_) {
+      img.alt = 'Image unavailable';
+    }
+  }
+
+  function renderGallery(items) {
+    clearGalleryPreviewUrls();
+    const list = document.getElementById('gallery-list');
+    list.replaceChildren();
+
+    if (!items.length) {
+      list.textContent = 'No photos uploaded yet.';
+      return;
+    }
+
+    items.forEach(item => {
+      const card = document.createElement('article');
+      card.className = 'gallery-card';
+
+      const img = document.createElement('img');
+      img.alt = item.title || 'KIST gallery photo';
+      img.loading = 'lazy';
+      loadGalleryPreview(img, item);
+
+      const body = document.createElement('div');
+      body.className = 'gallery-card-body';
+
+      const title = document.createElement('h3');
+      title.textContent = item.title || 'Untitled photo';
+
+      const category = document.createElement('p');
+      category.textContent = categoryNames[item.category] || item.category;
+
+      const description = document.createElement('p');
+      description.textContent = item.description || '';
+
+      const status = document.createElement('span');
+      status.className = 'gallery-status' + (Number(item.is_published) === 1 ? ' published' : '');
+      status.textContent = Number(item.is_published) === 1 ? 'Published' : 'Hidden';
+
+      const actions = document.createElement('div');
+      actions.className = 'gallery-actions';
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => editPhoto(item));
+
+      const publish = document.createElement('button');
+      publish.type = 'button';
+      publish.textContent = Number(item.is_published) === 1 ? 'Hide' : 'Publish';
+      publish.style.background = Number(item.is_published) === 1 ? '#fef3c7' : '#dcfce7';
+      publish.addEventListener('click', () => togglePublish(item));
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete';
+      remove.style.background = '#fee2e2';
+      remove.addEventListener('click', () => deletePhoto(item));
+
+      actions.append(edit, publish, remove);
+      body.append(title, category, description, status, actions);
+      card.append(img, body);
+      list.append(card);
+    });
+  }
+
+  document.getElementById('gallery-upload-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const files = Array.from(document.getElementById('gallery-files').files);
+    const category = document.getElementById('gallery-category').value;
+    const description = document.getElementById('gallery-description').value.trim();
+    const button = document.getElementById('gallery-upload-btn');
+
+    if (!files.length) return showMessage('Please select at least one photo.', true);
+    if (files.some(file => file.size > 10 * 1024 * 1024)) {
+      return showMessage('Each photo must be 10 MB or smaller.', true);
+    }
+
+    button.disabled = true;
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        showMessage('Uploading ' + (uploaded + 1) + ' of ' + files.length + ': ' + file.name);
+        const form = new FormData();
+        form.append('image', file);
+        form.append('title', file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+        form.append('description', description);
+        form.append('category', category);
+        const res = await api.post('/api/gallery/upload', form);
+        if (!res.success) throw new Error(res.message || 'Upload failed: ' + file.name);
+        uploaded++;
+      }
+      showMessage(uploaded + ' photo(s) uploaded. They are hidden until published.');
+      document.getElementById('gallery-upload-form').reset();
+      await loadGallery();
+    } catch (err) {
+      showMessage(uploaded + ' photo(s) uploaded. ' + err.message, true);
+      await loadGallery();
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  async function editPhoto(item) {
+    const title = prompt('Photo title:', item.title || '');
+    if (title === null) return;
+    if (!title.trim()) return alert('Title cannot be empty.');
+
+    const description = prompt('Photo description:', item.description || '');
+    if (description === null) return;
+
+    const category = prompt(
+      'Category: CAMPUS, ACHIEVEMENTS, WINNERS, EVENTS, STUDENT_ACTIVITIES',
+      item.category
+    );
+    if (category === null) return;
+    const normalized = category.trim().toUpperCase();
+    if (!Object.prototype.hasOwnProperty.call(categoryNames, normalized)) {
+      return alert('Invalid category.');
+    }
+
+    try {
+      const res = await api.patch('/api/gallery/' + encodeURIComponent(item.id), {
+        title: title.trim(),
+        description: description.trim(),
+        category: normalized
+      });
+      if (!res.success) throw new Error(res.message || 'Update failed.');
+      await loadGallery();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function togglePublish(item) {
+    const next = Number(item.is_published) !== 1;
+    if (!confirm(next ? 'Publish this photo on the Home Page?' : 'Hide this photo from the Home Page?')) return;
+    try {
+      const res = await api.patch('/api/gallery/' + encodeURIComponent(item.id), {
+        isPublished: next
+      });
+      if (!res.success) throw new Error(res.message || 'Status update failed.');
+      await loadGallery();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function deletePhoto(item) {
+    if (!confirm('Delete this photo from the gallery? The Google Drive file will be preserved.')) return;
+    try {
+      const res = await api.delete('/api/gallery/' + encodeURIComponent(item.id));
+      if (!res.success) throw new Error(res.message || 'Delete failed.');
+      await loadGallery();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+</script>
+</body>
+</html>

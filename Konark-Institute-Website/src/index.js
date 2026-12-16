@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { handleBrandRoutes } from "./brand.js";
+import { handleGalleryRoutes } from "./gallery.js";
 import { handleStep6 } from "./step6.js";
 import { handleStep7 } from "./step7.js";
 import { handleStep8 } from "./step8.js";
@@ -1436,6 +1437,11 @@ export default {
         request, env, path, corsHeaders, verifyAuthToken, jsonResponse
       });
       if (brandResponse) return brandResponse;
+
+      const galleryResponse = await handleGalleryRoutes({
+        request, env, path, corsHeaders, verifyAuthToken, jsonResponse
+      });
+      if (galleryResponse) return galleryResponse;
 
       const step6Response = await handleStep6({ request, env, path, url, corsHeaders, verifyAuthToken, jsonResponse });
       if (step6Response) return step6Response;
