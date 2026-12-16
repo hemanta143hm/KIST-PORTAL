@@ -10,6 +10,8 @@ export async function handleStep13({request,env,path,url,corsHeaders,verifyAuthT
  if(!(path==='/api/events'||path.startsWith('/api/events/')))return null;
  const user=await verifyAuthToken(request.headers.get('Authorization')||request.headers.get('x-kist-token'),env);
  if(!user)return json({success:false,message:'Unauthorized.'},401,corsHeaders);
+ // Let the legacy handler process TEACHER and ADMIN event routes.
+ if(!['OWNER','STUDENT'].includes(user.role))return null;
  const isOwner=owner(user),isStudent=user.role==='STUDENT',now=stamp(),today=now.slice(0,10);
  const key=user.userKey||user.userId;
  const student=isStudent?await env.DB.prepare('SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1').bind(user.userId,key).first():null;
@@ -33,7 +35,7 @@ export async function handleStep13({request,env,path,url,corsHeaders,verifyAuthT
  if(path==='/api/events'&&request.method==='GET'){
   if(!isOwner&&!student)return json({success:false,message:'Student or Owner access required.'},403,corsHeaders);
   const where=isOwner?'':'WHERE e.status IN (\'UPCOMING\',\'ACTIVE\',\'ONGOING\') AND e.registration_deadline>=?';
-  const args=student?[today,student.id,student.id]:[];
+  const args=student?[student.id,student.id,today]:[];
   const sql=`SELECT e.*${student?`,
    EXISTS(SELECT 1 FROM d1_event_registration r WHERE r.event_id=e.event_id AND r.student_id=? AND r.status='REGISTERED') isRegistered,
    (SELECT r.registration_id FROM d1_event_registration r WHERE r.event_id=e.event_id AND r.student_id=? AND r.status='REGISTERED' LIMIT 1) registrationId`:''}
