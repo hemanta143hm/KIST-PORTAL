@@ -49,6 +49,28 @@ export async function handleStep14({request,env,path,corsHeaders,verifyAuthToken
   const activeStudent=student &&
     String(student.student_status||student.status||'').toUpperCase()==='ACTIVE';
 
+  if(path==='/api/study/my-questions' && request.method==='GET') {
+    if(!activeStudent)
+      return json({success:false,message:'Active student access required.'},403,corsHeaders);
+
+    const rows=await env.DB.prepare(`
+      SELECT question_id,category,prompt,options_json,points,
+        time_limit_seconds,status,created_at
+      FROM d1_study_question
+      WHERE created_by=?
+      ORDER BY created_at DESC LIMIT 100
+    `).bind(user.userId).all();
+
+    const data=(rows.results||[]).map(q=>({
+      id:q.question_id,category:q.category,prompt:q.prompt,
+      options:JSON.parse(q.options_json),points:q.points,
+      timeLimitSeconds:q.time_limit_seconds,status:q.status,
+      createdAt:q.created_at
+    }));
+
+    return json({success:true,data},200,corsHeaders);
+  }
+
   if(path==='/api/study/questions' && request.method==='GET') {
     if(!activeStudent && !staff(user))
       return json({success:false,message:'Active student or staff access required.'},403,corsHeaders);
