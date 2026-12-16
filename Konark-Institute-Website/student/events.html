@@ -88,17 +88,20 @@
       loadMyRegistrations();
     });
 
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
+
     function switchTab(tab) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      if (tab === 'events') {
-        document.getElementById('tab-events').style.display = 'block';
-        document.getElementById('tab-myevents').style.display = 'none';
-        event.target.classList.add('active');
-      } else {
-        document.getElementById('tab-events').style.display = 'none';
-        document.getElementById('tab-myevents').style.display = 'block';
-        event.target.classList.add('active');
-      }
+      const eventsTab = tab === 'events';
+      document.getElementById('tab-events').style.display = eventsTab ? 'block' : 'none';
+      document.getElementById('tab-myevents').style.display = eventsTab ? 'none' : 'block';
+      document.querySelectorAll('.tab-btn').forEach((button, index) => {
+        button.classList.toggle('active', index === (eventsTab ? 0 : 1));
+      });
     }
 
     async function loadEvents() {
@@ -109,10 +112,10 @@
           container.innerHTML = res.data.map(e => `
             <div class="event-card">
               <div>
-                <div class="event-cat">${e.category}</div>
-                <div class="event-title">${e.title}</div>
-                <div style="font-size: 0.85rem; color: #64748b; margin-bottom: 0.75rem;">Organized by ${e.organizer}</div>
-                <div class="meta-row"><span>Venue:</span><strong>${e.venue}</strong></div>
+                <div class="event-cat">${escapeHtml(e.category)}</div>
+                <div class="event-title">${escapeHtml(e.title)}</div>
+                <div style="font-size: 0.85rem; color: #64748b; margin-bottom: 0.75rem;">Organized by ${escapeHtml(e.organizer)}</div>
+                <div class="meta-row"><span>Venue:</span><strong>${escapeHtml(e.venue)}</strong></div>
                 <div class="meta-row"><span>Date:</span><span>${new Date(e.startDate).toLocaleDateString()}</span></div>
                 <div class="meta-row"><span>Seats:</span><span>${e.registeredCount} / ${e.capacity}</span></div>
                 <div class="meta-row"><span>Reg Deadline:</span><strong>${new Date(e.registrationDeadline).toLocaleDateString()}</strong></div>
@@ -127,7 +130,9 @@
                     Event Housefull
                   </button>
                 ` : `
-                  <button class="btn btn-primary" style="width: 100%;" onclick="registerForEvent('${e.eventId}', '${e.title}')">
+                  <button class="btn btn-primary" style="width: 100%;"
+                    data-title="${escapeHtml(e.title)}"
+                    onclick="registerForEvent('${escapeHtml(e.eventId)}', this.dataset.title)">
                     Register Now
                   </button>
                 `}
@@ -161,12 +166,12 @@
           if (res.data.length > 0) {
             tbody.innerHTML = res.data.map(r => `
               <tr>
-                <td><strong>${r.registrationId}</strong></td>
-                <td><strong>${r.event ? r.event.title : 'Event'}</strong></td>
-                <td>${r.event ? r.event.venue : ''}</td>
+                <td><strong>${escapeHtml(r.registrationId)}</strong></td>
+                <td><strong>${escapeHtml(r.event ? r.event.title : 'Event')}</strong></td>
+                <td>${escapeHtml(r.event ? r.event.venue : '')}</td>
                 <td>${r.event ? new Date(r.event.startDate).toLocaleDateString() : ''}</td>
                 <td>${new Date(r.registeredAt).toLocaleDateString()}</td>
-                <td><span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 4px; font-weight: 600;">${r.status}</span></td>
+                <td><span style="background:${r.status === 'REGISTERED' ? '#dcfce7' : '#fee2e2'};color:${r.status === 'REGISTERED' ? '#166534' : '#991b1b'};padding:2px 8px;border-radius:4px;font-weight:600;">${escapeHtml(r.status)}</span></td>
                 <td>
                   ${r.status === 'REGISTERED' ? `<button class="btn btn-sm btn-outline" style="color: #ef4444;" onclick="cancelRegistration('${r.registrationId}')">Cancel Pass</button>` : '<span>Cancelled</span>'}
                 </td>

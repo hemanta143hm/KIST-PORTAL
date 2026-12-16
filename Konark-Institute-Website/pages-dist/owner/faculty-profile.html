@@ -411,11 +411,27 @@
         document.getElementById('card-teaching-programs').textContent = Array.isArray(f.teachingPrograms) && f.teachingPrograms.length > 0 ? f.teachingPrograms.join(', ') : 'B.Tech';
         document.getElementById('card-teaching-branches').textContent = Array.isArray(f.teachingBranches) && f.teachingBranches.length > 0 ? f.teachingBranches.join(', ') : (f.branch || 'General');
         document.getElementById('card-academic-year').textContent = f.academicYear || '2026-2027';
+        document.getElementById('card-assigned-subjects').textContent =
+          formatFacultyAssignments(f.assignedSubjects, 'No subjects assigned');
+        document.getElementById('card-assigned-classes').textContent =
+          formatFacultyAssignments(f.assignedClasses, 'No classes assigned');
 
       } catch (err) {
         alert(`Error loading profile: ${err.message}`);
         window.location.href = 'faculty.html';
       }
+    }
+
+    function formatFacultyAssignments(items, emptyText) {
+      if (!Array.isArray(items) || items.length === 0) return emptyText;
+      return items.map(item => {
+        if (typeof item === 'string' || typeof item === 'number') return String(item);
+        if (item && typeof item === 'object') {
+          return item.subjectName || item.subject || item.name ||
+            item.title || item.code || item.className || item.branch || '';
+        }
+        return '';
+      }).filter(Boolean).join(', ') || emptyText;
     }
 
     function setupSidebarToggle() {

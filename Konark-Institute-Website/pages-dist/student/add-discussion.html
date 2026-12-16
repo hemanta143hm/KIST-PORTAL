@@ -180,7 +180,7 @@
 
           <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1.5rem;">
             <a href="discussions.html" class="btn btn-outline">Cancel</a>
-            <button type="submit" id="submitBtn" class="btn btn-primary" style="padding: 0.6rem 1.5rem;">
+            <button type="submit" id="submitBtn" class="btn btn-primary" disabled style="padding: 0.6rem 1.5rem;">
               Submit Discussion
             </button>
           </div>
@@ -190,11 +190,20 @@
   </div>
 
   <script src="../config/api-config.js"></script>
+  <script src="../scripts/auth.js"></script>
   <script>
-    const token = localStorage.getItem('token');
-    if (!token) window.location.href = '../login.html';
+    const token = window.auth && window.auth.getToken();
+    if (!token) window.location.replace('../login.html');
 
     let currentStudent = null;
+
+    function showDiscussionAlert(message, type = 'error') {
+      const box = document.getElementById('alertBox');
+      box.style.display = 'block';
+      box.style.background = type === 'success' ? '#dcfce7' : '#fef2f2';
+      box.style.color = type === 'success' ? '#166534' : '#991b1b';
+      box.textContent = message;
+    }
 
     async function initialize() {
       try {
@@ -233,11 +242,17 @@
         list.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.id || s._id;
-          opt.textContent = `${s.subjectCode ? '[' + s.subjectCode + '] ' : ''}${s.subjectName || s.name || 'Subject'}`;
+          opt.dataset.facultyId = s.facultyId || '';
+          const facultyLabel = s.facultyName ? ` — ${s.facultyName}` : '';
+          opt.textContent = `${s.subjectCode ? '[' + s.subjectCode + '] ' : ''}${s.subjectName || s.name || 'Subject'}${facultyLabel}`;
           select.appendChild(opt);
         });
+        document.getElementById('submitBtn').disabled = false;
       } catch (err) {
         console.error('Initialization error:', err);
+        showDiscussionAlert(err.message || 'Unable to load discussion subjects.');
+        document.getElementById('subjectSelect').disabled = true;
+        document.getElementById('submitBtn').disabled = true;
       }
     }
 
@@ -253,6 +268,7 @@
       const payload = {
         title: document.getElementById('discussionTitle').value.trim(),
         subjectId: document.getElementById('subjectSelect').value,
+        facultyId: document.getElementById('subjectSelect').selectedOptions[0]?.dataset.facultyId || '',
         priority: document.getElementById('prioritySelect').value,
         content: document.getElementById('discussionContent').value.trim(),
       };
@@ -272,11 +288,7 @@
           throw new Error(result.message || (result.errors ? result.errors.join(', ') : 'Failed to submit discussion'));
         }
 
-        alertBox.className = '';
-        alertBox.style.display = 'block';
-        alertBox.style.background = '#dcfce7';
-        alertBox.style.color = '#166534';
-        alertBox.innerText = 'Discussion submitted successfully! Redirecting...';
+        showDiscussionAlert('Discussion submitted successfully! Redirecting...', 'success');
 
         setTimeout(() => {
           const discussion = result.data || result.discussion;
@@ -297,6 +309,10 @@
 
     document.getElementById('logoutBtn').addEventListener('click', () => {
       localStorage.removeItem('token');
+      localStorage.removeItem('kist_portal_token');
+      localStorage.removeItem('kist_token');
+      localStorage.removeItem('jwt');
+      sessionStorage.removeItem('kist_portal_token');
       window.location.href = '../login.html';
     });
 

@@ -124,7 +124,116 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
   const access=async(d)=>owner||!!(student&&d.student_id===student.id)||!!(faculty&&d.faculty_id===faculty.id);
   if(path==='/api/discussions/stats'&&request.method==='GET'){let where='',args=[];if(student){where='WHERE student_id=?';args=[student.id];}else if(faculty){where='WHERE faculty_id=?';args=[faculty.id];}else if(!owner)return json({success:false,message:'Access denied.'},403,corsHeaders);const r=await getOne(db,`SELECT COUNT(*) total,SUM(status='OPEN') open,SUM(status='ANSWERED') answered,SUM(status='CLOSED') closed FROM d1_discussion ${where}`,...args);return json({success:true,stats:r},200,corsHeaders);}
   if(path==='/api/discussions'&&request.method==='POST'){
-   if(!student)return json({success:false,message:'Student account required.'},403,corsHeaders);const b=await request.json(),title=clean(b.title,200),content=clean(b.content,5000),subjectId=clean(b.subjectId,120);if(!title||!content||!subjectId)return json({success:false,message:'Title, content and subject are required.'},400,corsHeaders);const subject=await getOne(db,'SELECT id FROM d1_subject WHERE id=? OR subject_id=? LIMIT 1',subjectId,subjectId);if(!subject)return json({success:false,message:'Subject not found.'},400,corsHeaders);const assign=await getOne(db,"SELECT faculty_id FROM d1_teaching_assignment WHERE subject_id=? AND branch_id=? AND semester_id=? AND program_id=? AND status='ACTIVE' AND (?='' OR faculty_id=?) ORDER BY created_at DESC LIMIT 1",subject.id,student.branch_id,student.semester_id,student.program_id,clean(b.facultyId),clean(b.facultyId));if(!assign)return json({success:false,message:'No active faculty assignment matches this subject and your class.'},400,corsHeaders);const id=crypto.randomUUID(),discussionId=makeId('KISTDISC'),priority=clean(b.priority||'NORMAL',20).toUpperCase();if(!['LOW','NORMAL','HIGH'].includes(priority))return json({success:false,message:'Invalid discussion priority.'},400,corsHeaders);await db.prepare('INSERT INTO d1_discussion(id,discussion_id,title,content,created_by,created_by_role,student_id,faculty_id,program_id,branch_id,academic_year_id,semester_id,section,subject_id,status,priority,last_message_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'OPEN\',?,?,?,?)').bind(id,discussionId,title,content,user.userId,user.role,student.id,assign.faculty_id,student.program_id,student.branch_id,student.academic_year_id,student.semester_id,student.section||'A',subject.id,priority,now,now,now).run();const facultyUser=await getOne(db,'SELECT user_id FROM d1_faculty WHERE id=?',assign.faculty_id);await notify(facultyUser?.user_id,'New academic discussion',`${student.name}: ${title}`,'SYSTEM',priority,`/teacher/discussion-details.html?id=${discussionId}`);const discussion=shapeDiscussion(await getDiscussion(discussionId));return json({success:true,message:'Discussion created.',discussion,data:discussion},201,corsHeaders);
+   if(!student)return json({success:false,message:'Student account required.'},403,corsHeaders);
+
+   const b=await request.json();
+   const title=clean(b.title,200);
+   const content=clean(b.content,5000);
+   const subjectId=clean(b.subjectId,120);
+   const requestedFacultyId=clean(b.facultyId,120);
+
+   if(!title||!content||!subjectId)
+    return json({success:false,message:'Title, content and subject are required.'},400,corsHeaders);
+
+   const semester=await getOne(db,`
+    SELECT id,semester_number
+    FROM d1_semester
+    WHERE id=?
+       OR (? IS NULL
+           AND program_id=?
+           AND (branch_id=? OR branch_id IS NULL)
+           AND semester_number=?
+           AND (? IS NULL OR academic_year_id=?))
+    ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END, updated_at DESC
+    LIMIT 1
+   `,
+    student.semester_id,
+    student.semester_id,
+    student.program_id,
+    student.branch_id,
+    student.current_semester,
+    student.academic_year_id,
+    student.academic_year_id,
+    student.semester_id
+   );
+
+   if(!semester)
+    return json({success:false,message:'Your current semester is not configured. Please contact the administrator.'},400,corsHeaders);
+
+   const subject=await getOne(db,`
+    SELECT id
+    FROM d1_subject
+    WHERE (id=? OR subject_id=?)
+      AND program_id=?
+      AND branch_id=?
+      AND (semester_id=? OR semester_id IS NULL)
+      AND status='ACTIVE'
+    LIMIT 1
+   `,subjectId,subjectId,student.program_id,student.branch_id,semester.id);
+
+   if(!subject)
+    return json({success:false,message:'This subject is not active for your current program, branch and semester.'},400,corsHeaders);
+
+   const assign=await getOne(db,`
+    SELECT faculty_id,academic_year_id
+    FROM d1_teaching_assignment
+    WHERE subject_id=?
+      AND branch_id=?
+      AND semester_id=?
+      AND program_id=?
+      AND status='ACTIVE'
+      AND (?='' OR faculty_id=?)
+      AND (? IS NULL OR academic_year_id=?)
+    ORDER BY created_at DESC
+    LIMIT 1
+   `,
+    subject.id,
+    student.branch_id,
+    semester.id,
+    student.program_id,
+    requestedFacultyId,
+    requestedFacultyId,
+    student.academic_year_id,
+    student.academic_year_id
+   );
+
+   if(!assign)
+    return json({success:false,message:'No active faculty assignment matches this subject and your class. Please contact the administrator.'},400,corsHeaders);
+
+   const priority=clean(b.priority||'NORMAL',20).toUpperCase();
+   if(!['LOW','NORMAL','HIGH'].includes(priority))
+    return json({success:false,message:'Invalid discussion priority.'},400,corsHeaders);
+
+   const id=crypto.randomUUID();
+   const discussionId=makeId('KISTDISC');
+
+   await db.prepare(`
+    INSERT INTO d1_discussion(
+      id,discussion_id,title,content,created_by,created_by_role,
+      student_id,faculty_id,program_id,branch_id,academic_year_id,
+      semester_id,section,subject_id,status,priority,last_message_at,
+      created_at,updated_at
+    )
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'OPEN',?,?,?,?)
+   `).bind(
+    id,discussionId,title,content,user.userId,user.role,
+    student.id,assign.faculty_id,student.program_id,student.branch_id,
+    student.academic_year_id||assign.academic_year_id,
+    semester.id,student.section||'A',subject.id,priority,now,now,now
+   ).run();
+
+   const facultyUser=await getOne(db,'SELECT user_id FROM d1_faculty WHERE id=?',assign.faculty_id);
+   await notify(
+    facultyUser?.user_id,
+    'New academic discussion',
+    `${student.name}: ${title}`,
+    'SYSTEM',
+    priority,
+    `/teacher/discussion-details.html?id=${discussionId}`
+   );
+
+   const discussion=shapeDiscussion(await getDiscussion(discussionId));
+   return json({success:true,message:'Discussion created.',discussion,data:discussion},201,corsHeaders);
   }
   if(path==='/api/discussions/my'&&request.method==='GET'||path==='/api/discussions'&&request.method==='GET'){
    let where='',args=[];

@@ -198,13 +198,6 @@
               <label class="form-label" style="font-size: 0.75rem;">Department</label>
               <select id="filter-department" class="form-control">
                 <option value="">All Departments</option>
-                <option value="Computer Science and Engineering">Computer Science (CSE)</option>
-                <option value="Electronics & Telecommunication Engineering">Electronics (ETC)</option>
-                <option value="Electrical Engineering">Electrical (EE)</option>
-                <option value="Mechanical Engineering">Mechanical (ME)</option>
-                <option value="Civil Engineering">Civil (CE)</option>
-                <option value="Basic Science & Humanities">Basic Science & Humanities</option>
-                <option value="Management Studies">Management Studies</option>
               </select>
             </div>
 
@@ -368,7 +361,7 @@
         </div>
         <div class="form-group" style="margin-bottom: 1.5rem;">
           <label class="form-label">Custom Password (optional, leave blank for auto-generate)</label>
-          <input type="text" id="reset-custom-password" class="form-control" placeholder="Leave empty for auto-generation">
+          <input type="password" id="reset-custom-password" class="form-control" placeholder="Leave empty for auto-generation">
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
           <button type="button" class="btn btn-outline" id="btn-cancel-reset">Cancel</button>
@@ -417,6 +410,9 @@
         const filterStatus = document.getElementById('filter-status');
         if (filterStatus) filterStatus.value = urlParams.get('status').toUpperCase();
       }
+
+      // Load active departments from the database before using filters.
+      await loadFacultyDepartmentFilter();
 
       // 2. Fetch Live Faculty Stats
       loadFacultyStats();
@@ -469,6 +465,37 @@
       // Modals setup
       setupModals();
     });
+
+    async function loadFacultyDepartmentFilter() {
+      const select = document.getElementById('filter-department');
+      if (!select) return;
+
+      try {
+        const res = await api.get('/api/departments?status=ACTIVE&limit=200');
+        if (!res || !res.success || !Array.isArray(res.departments)) {
+          throw new Error(res?.message || 'Invalid departments response');
+        }
+
+        const selected = select.value;
+        select.innerHTML = '<option value="">All Departments</option>';
+
+        res.departments.forEach(d => {
+          if (!d || !d.name) return;
+          const option = document.createElement('option');
+          option.value = d.name;
+          option.textContent = d.shortName
+            ? `${d.name} (${d.shortName})`
+            : d.name;
+          select.appendChild(option);
+        });
+
+        if ([...select.options].some(o => o.value === selected)) {
+          select.value = selected;
+        }
+      } catch (err) {
+        console.warn('Could not load faculty department filters:', err.message);
+      }
+    }
 
     async function loadFacultyStats() {
       try {
@@ -564,12 +591,12 @@
         html += `
           <tr>
             <td>
-              <strong style="font-family: monospace; color: var(--kist-primary); font-size: 0.875rem;">${f.facultyId}</strong>
-              ${f.employeeId ? `<div style="font-size: 0.75rem; color: var(--text-muted);">Emp: ${f.employeeId}</div>` : ''}
+              <strong style="font-family: monospace; color: var(--kist-primary); font-size: 0.875rem;">${escapeHtml(f.facultyId || '')}</strong>
+              ${f.employeeId ? `<div style="font-size: 0.75rem; color: var(--text-muted);">Emp: ${escapeHtml(f.employeeId || '')}</div>` : ''}
             </td>
             <td>
               <div style="font-weight: 700; color: var(--text-main); font-size: 0.9375rem;">${escapeHtml(f.name)}</div>
-              <div style="font-size: 0.75rem; color: var(--text-muted);">${f.qualification || ''} ${f.specialization ? '• ' + escapeHtml(f.specialization) : ''}</div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(f.qualification || '')} ${f.specialization ? '• ' + escapeHtml(f.specialization) : ''}</div>
             </td>
             <td>
               <span style="font-weight: 600;">${escapeHtml(f.designation || '—')}</span>
@@ -592,16 +619,16 @@
             </td>
             <td style="text-align: right;">
               <div class="action-btn-group" style="justify-content: flex-end; gap: 0.35rem;">
-                <a href="faculty-profile.html?id=${id}" class="btn btn-sm btn-outline" style="padding: 0.25rem 0.65rem; font-size: 0.8125rem; font-weight: 600;" title="View Faculty Profile">
+                <a href="faculty-profile.html?id=${encodeURIComponent(id)}" class="btn btn-sm btn-outline" style="padding: 0.25rem 0.65rem; font-size: 0.8125rem; font-weight: 600;" title="View Faculty Profile">
                   View
                 </a>
-                <a href="add-faculty.html?id=${id}" class="btn btn-sm btn-primary" style="padding: 0.25rem 0.65rem; font-size: 0.8125rem; font-weight: 600;" title="Edit Faculty Record">
+                <a href="add-faculty.html?id=${encodeURIComponent(id)}" class="btn btn-sm btn-primary" style="padding: 0.25rem 0.65rem; font-size: 0.8125rem; font-weight: 600;" title="Edit Faculty Record">
                   Edit
                 </a>
-                <button type="button" class="btn-icon-sm btn-status-trigger" data-id="${id}" data-name="${escapeHtml(f.name)}" data-fid="${f.facultyId}" data-status="${f.status}" title="Update Status">
+                <button type="button" class="btn-icon-sm btn-status-trigger" data-id="${escapeHtml(id)}" data-name="${escapeHtml(f.name)}" data-fid="${escapeHtml(f.facultyId || '')}" data-status="${escapeHtml(f.status || '')}" title="Update Status">
                   ⚙️
                 </button>
-                <button type="button" class="btn-icon-sm btn-reset-trigger" data-id="${id}" data-name="${escapeHtml(f.name)}" data-fid="${f.facultyId}" title="Reset Password">
+                <button type="button" class="btn-icon-sm btn-reset-trigger" data-id="${escapeHtml(id)}" data-name="${escapeHtml(f.name)}" data-fid="${escapeHtml(f.facultyId || '')}" title="Reset Password">
                   🔑
                 </button>
               </div>
