@@ -32,7 +32,6 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.24.15",
     "socket.io": "^4.8.4",
     "wrangler": "^4.0.0"
   }
