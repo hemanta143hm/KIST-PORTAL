@@ -1,0 +1,18 @@
+/* KIST Patch 09 — account session center */
+.kist-session-page{max-width:1040px;margin:0 auto;padding-bottom:2rem}
+.kist-session-hero{background:linear-gradient(135deg,#0b2545,#173e69);color:#fff;border-radius:16px;padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:0 12px 30px rgba(11,37,69,.14)}
+.kist-session-hero h2{margin:0 0 .4rem;font-size:1.35rem}.kist-session-hero p{margin:0;color:#dbeafe;line-height:1.55;font-size:.92rem}
+.kist-session-toolbar{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:1rem 0}
+.kist-session-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}
+.kist-session-card{background:var(--card-bg,#fff);color:var(--text-primary,#0f172a);border:1px solid var(--border-color,#e2e8f0);border-radius:13px;padding:1rem;min-width:0;box-shadow:0 3px 12px rgba(15,23,42,.045)}
+.kist-session-card.is-current{border:2px solid #16a34a;padding:calc(1rem - 1px)}
+.kist-session-card-head{display:flex;justify-content:space-between;gap:.75rem;align-items:flex-start;margin-bottom:.75rem}
+.kist-session-device{font-weight:800;overflow-wrap:anywhere}.kist-session-current{font-size:.7rem;font-weight:800;color:#166534;background:#dcfce7;border-radius:999px;padding:.25rem .55rem;white-space:nowrap}
+.kist-session-meta{display:grid;gap:.45rem;font-size:.82rem;color:var(--text-muted,#64748b)}.kist-session-meta strong{color:var(--text-primary,#334155);font-weight:700}
+.kist-session-actions{display:flex;justify-content:flex-end;margin-top:1rem}.kist-session-actions button{min-height:40px}
+.kist-session-notice{padding:.85rem 1rem;border-radius:10px;margin:1rem 0;font-size:.9rem;line-height:1.5}.kist-session-notice[hidden]{display:none}.kist-session-notice.error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}.kist-session-notice.success{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0}.kist-session-notice.info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.kist-session-loading,.kist-session-empty{padding:2rem 1rem;text-align:center;border:1px dashed var(--border-color,#cbd5e1);border-radius:12px;color:var(--text-muted,#64748b);grid-column:1/-1}
+.kist-session-footer{font-size:.8rem;color:var(--text-muted,#64748b);margin-top:1rem;line-height:1.6}
+.kist-security-entry{border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.kist-security-entry p{margin:.35rem 0 0;color:var(--text-muted,#64748b);font-size:.88rem}
+@media(max-width:600px){.kist-session-hero{padding:1.1rem;border-radius:12px}.kist-session-toolbar{align-items:stretch}.kist-session-toolbar .btn{width:100%}.kist-session-card{padding:.9rem}}

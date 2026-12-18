@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Questions | KIST Study Zone</title>
+<link rel="stylesheet" href="../styles/style.css">
+<link rel="stylesheet" href="../styles/components.css">
+<link rel="stylesheet" href="../styles/responsive.css">
+<style>
+.wrap{max-width:1000px;margin:28px auto;padding:16px}
+.panel{background:var(--bg-surface,#fff);border:1px solid var(--border-color,#ddd);border-radius:16px;padding:22px}
+.muted{color:var(--text-muted,#777)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.toolbar a,.refresh{padding:10px 14px;border-radius:9px;text-decoration:none;border:0;background:#174ea6;color:white;cursor:pointer}
+.qcard{border:1px solid var(--border-color,#ddd);border-radius:13px;padding:16px;margin:12px 0}
+.meta{font-size:13px;color:var(--text-muted,#777);margin:8px 0}
+.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#fff0cf;color:#805500;font-size:12px;font-weight:700}
+.status.PUBLISHED{background:#e4f6e9;color:#176534}
+.empty{padding:25px;text-align:center;color:var(--text-muted,#777)}
+#message{margin:12px 0;color:#a32626}
+</style>
+</head>
+<body class="portal-body">
+<main class="wrap">
+<section class="panel">
+<p class="muted">KIST DIGITAL CAMPUS / STUDY ZONE</p>
+<h1>📝 My Questions</h1>
+<p class="muted">Questions you have submitted for review and publication.</p>
+<div class="toolbar">
+<a href="dashboard.html">← Dashboard</a>
+<a href="submit-question.html">＋ Share a Question</a>
+<a href="study-zone.html">Study Zone</a>
+<button class="refresh" id="refresh">Refresh</button>
+</div>
+<div id="message" role="status"></div>
+<div id="questions"><div class="empty">Loading your questions...</div></div>
+</section>
+</main>
+<script>
+(()=>{
+'use strict';
+const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
+const list=document.getElementById('questions');
+const msg=document.getElementById('message');
+
+function el(tag,cls,text){
+ const x=document.createElement(tag);
+ if(cls)x.className=cls;
+ if(text!==undefined)x.textContent=text;
+ return x;
+}
+async function load(){
+ msg.textContent='';
+ if(!token){
+  list.replaceChildren(el('div','empty','Please sign in to view your questions.'));
+  return;
+ }
+ list.replaceChildren(el('div','empty','Loading...'));
+ try{
+  const r=await fetch(API+'/api/study/my-questions',{
+   headers:{'Authorization':'Bearer '+token}
+  });
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!d.success)throw Error(d.message||'Could not load your questions.');
+  const rows=d.data||[];
+  list.replaceChildren();
+  if(!rows.length){
+   list.append(el('div','empty','You have not submitted any questions yet.'));
+   return;
+  }
+  rows.forEach(q=>{
+   const card=el('article','qcard');
+   card.append(el('h3','',q.prompt));
+   card.append(el('p','meta',q.category+' · '+q.points+' points · '+q.timeLimitSeconds+' seconds'));
+   const status=el('span','status '+q.status,q.status==='DRAFT'?'DRAFT — Waiting for review':q.status);
+   card.append(status);
+   const options=el('ol');
+   (q.options||[]).forEach(option=>options.append(el('li','',option)));
+   card.append(options);
+   if(q.createdAt){
+    card.append(el('p','meta','Submitted: '+new Date(q.createdAt).toLocaleString()));
+   }
+   list.append(card);
+  });
+ }catch(e){
+  list.replaceChildren(el('div','empty',e.message));
+ }
+}
+document.getElementById('refresh').addEventListener('click',load);
+load();
+})();
+</script>
+<script src="../scripts/app.js"></script>
+</body>
+</html>

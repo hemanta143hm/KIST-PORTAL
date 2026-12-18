@@ -1,0 +1,13 @@
+'use strict';
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const p = 'scripts/migration-preflight-audit.js';
+const s = fs.readFileSync(p, 'utf8');
+assert.match(s, /READ-ONLY source audit/);
+assert.match(s, /legacy_import_records/);
+assert.match(s, /payload_json/);
+assert.match(s, /Google Drive upload endpoint marker/);
+assert.match(s, /LIVE DATA MIGRATION IS NOT AUTHORIZED/);
+assert.match(s, /writeFileSync\(outPath/);
+assert.doesNotMatch(s, /fetch\s*\(|mongoose\.connect|wrangler\s+d1|DELETE\s+FROM|DROP\s+TABLE|INSERT\s+INTO/i);
+console.log('Patch 20 migration preflight contract checks passed.');

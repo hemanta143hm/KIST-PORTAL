@@ -19,39 +19,78 @@ function copyDirectory(source, destination) {
   }
 }
 
-fs.rmSync(output, { recursive: true, force: true });
-fs.mkdirSync(output, { recursive: true });
+// Validate every required build input before creating or replacing any output.
+const apiBaseUrl = String(process.env.KIST_API_BASE_URL || '').trim().replace(/\/+$/, '');
+let parsedApiUrl;
+try {
+  parsedApiUrl = new URL(apiBaseUrl);
+} catch {
+  throw new Error('KIST_API_BASE_URL must be set to a valid deployed HTTPS Cloudflare Worker URL before building Pages.');
+}
+if (parsedApiUrl.protocol !== 'https:' || !parsedApiUrl.hostname || parsedApiUrl.username || parsedApiUrl.password || parsedApiUrl.search || parsedApiUrl.hash) {
+  throw new Error('KIST_API_BASE_URL must be a valid HTTPS Cloudflare Worker base URL without credentials, query parameters, or a fragment.');
+}
 
-// Copy only top-level HTML pages; never publish server code, backups, environment files, or documentation.
-for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-  if (entry.isFile() && entry.name.endsWith('.html')) {
-    fs.copyFileSync(path.join(root, entry.name), path.join(output, entry.name));
-  }
+const apiConfigSource = path.join(root, 'config', 'api-config.js');
+if (!fs.existsSync(apiConfigSource)) {
+  throw new Error('config/api-config.js is missing; existing Pages output was left untouched.');
 }
-for (const directory of allowedDirectories) {
-  copyDirectory(path.join(root, directory), path.join(output, directory));
-}
-// Inject an explicit Worker API base URL. This project does not configure a Pages Functions proxy.
-const apiConfigPath = path.join(output, 'config', 'api-config.js');
-fs.mkdirSync(path.dirname(apiConfigPath), { recursive: true });
-const apiBaseUrl = String(process.env.KIST_API_BASE_URL || '').trim().replace(/\/$/, '');
-if (!/^https:\/\//i.test(apiBaseUrl)) {
-  throw new Error('KIST_API_BASE_URL must be set to the deployed HTTPS Cloudflare Worker URL before building Pages. Same-origin API routing is not configured.');
-}
-// Keep the shared fetch router in the generated Pages config. The source
-// config is copied above, but the build must inject the explicit Worker URL
-// without discarding the router required by pages that call fetch('/api/...').
-const apiConfigTemplate = fs.readFileSync(path.join(root, 'config', 'api-config.js'), 'utf8');
+const apiConfigTemplate = fs.readFileSync(apiConfigSource, 'utf8');
 const routerMarker = '/* KIST_GLOBAL_WORKER_FETCH_ROUTER */';
 const routerIndex = apiConfigTemplate.indexOf(routerMarker);
 if (routerIndex === -1) {
-  throw new Error('config/api-config.js is missing the global Worker fetch router.');
+  throw new Error('config/api-config.js is missing the global Worker fetch router; existing Pages output was left untouched.');
 }
 const apiRouter = apiConfigTemplate.slice(routerIndex);
 const generatedApiConfig =
   `window.KIST_API_BASE_URL = ${JSON.stringify(apiBaseUrl)};\n` +
   `window.KIST_ALLOW_OFFLINE_DEMO = false;\n\n` +
   apiRouter;
-fs.writeFileSync(apiConfigPath, generatedApiConfig);
+
+// Build in a unique staging directory. A failed copy or config write cannot damage
+// the current pages-dist directory.
+const staging = fs.mkdtempSync(path.join(root, '.pages-dist-staging-'));
+let previousOutputBackup = null;
+try {
+  fs.mkdirSync(staging, { recursive: true });
+
+  // Copy only top-level HTML pages; never publish server code, backups, environment files, or documentation.
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.html')) {
+      fs.copyFileSync(path.join(root, entry.name), path.join(staging, entry.name));
+    }
+  }
+  for (const directory of allowedDirectories) {
+    copyDirectory(path.join(root, directory), path.join(staging, directory));
+  }
+
+  const stagedApiConfigPath = path.join(staging, 'config', 'api-config.js');
+  fs.mkdirSync(path.dirname(stagedApiConfigPath), { recursive: true });
+  fs.writeFileSync(stagedApiConfigPath, generatedApiConfig, 'utf8');
+
+  // Preserve the previous generated site as a rollback copy instead of deleting it.
+  if (fs.existsSync(output)) {
+    previousOutputBackup = path.join(root, `.pages-dist-backup-${Date.now()}-${process.pid}`);
+    fs.renameSync(output, previousOutputBackup);
+  }
+
+  try {
+    fs.renameSync(staging, output);
+  } catch (error) {
+    if (previousOutputBackup && fs.existsSync(previousOutputBackup) && !fs.existsSync(output)) {
+      fs.renameSync(previousOutputBackup, output);
+      previousOutputBackup = null;
+    }
+    throw error;
+  }
+} catch (error) {
+  // Only remove this invocation's private staging directory; never touch existing backups.
+  if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+  throw error;
+}
+
 console.log(`Cloudflare Pages static output prepared at ${path.relative(root, output)}.`);
 console.log(`Worker API configured: ${apiBaseUrl}`);
+if (previousOutputBackup) {
+  console.log(`Previous Pages output preserved at ${path.relative(root, previousOutputBackup)}.`);
+}

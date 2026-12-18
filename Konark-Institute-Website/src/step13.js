@@ -14,7 +14,7 @@ export async function handleStep13({request,env,path,url,corsHeaders,verifyAuthT
  if(!['OWNER','STUDENT'].includes(user.role))return null;
  const isOwner=owner(user),isStudent=user.role==='STUDENT',now=stamp(),today=now.slice(0,10);
  const key=user.userKey||user.userId;
- const student=isStudent?await env.DB.prepare('SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1').bind(user.userId,key).first():null;
+ const student=isStudent?await env.DB.prepare("SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1").bind(user.userId).first():null;
  const eventView=`SELECT e.* FROM d1_campus_event e`;
  const regView=`SELECT r.*,e.event_id AS event_code,e.title,e.venue,e.start_date,e.end_date,
  s.name,s.email,s.student_id AS student_code

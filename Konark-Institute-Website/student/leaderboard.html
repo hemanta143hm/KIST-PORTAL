@@ -23,10 +23,11 @@
 <section class="lb-card"><div id="lb-status" role="status">Loading leaderboard…</div>
 <table class="lb-table"><thead><tr><th>Rank</th><th>Student</th><th>Programme / Branch</th><th>Correct</th><th>Attempts</th><th>Points</th></tr></thead><tbody id="lb-body"></tbody></table></section>
 </div></main></div></div>
+<script src="../config/api-config.js"></script>
 <script>
 (()=>{
 'use strict';
-const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const API = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
 const $=id=>document.getElementById(id);
 async function load(){
  const category=$('lb-category').value;

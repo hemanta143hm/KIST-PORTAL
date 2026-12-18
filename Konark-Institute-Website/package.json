@@ -12,7 +12,8 @@
     "pages:build": "node scripts/build-pages.js",
     "d1:local": "wrangler d1 migrations apply kist-college-db --local",
     "d1:remote": "wrangler d1 migrations apply kist-college-db --remote",
-    "test:cloudflare": "node test/cloudflare-foundation.test.js && node test/cloudflare-academic-years.test.js && node test/cloudflare-auth-contract.test.js && node test/cloudflare-password-recovery-contract.test.js && node test/cloudflare-academic-management-contract.test.js && python3 test/d1-model-schema.test.py && python3 test/d1-auth-schema.test.py && python3 test/d1-password-recovery.test.py && python3 test/d1-academic-relationships.test.py && node test/cloudflare-student-admission-contract.test.js && node test/cloudflare-student-curriculum-contract.test.js && node test/cloudflare-attendance-exam-results-contract.test.js && python3 test/d1-step6-schema.test.py && node test/cloudflare-assignment-submissions-contract.test.js && python3 test/d1-step7-schema.test.py && node test/cloudflare-projects-internships-contract.test.js && python3 test/d1-step8-schema.test.py && node test/step9-frontend-integration.test.js && node test/step10-detail-workflow-integration.test.js && node test/step11-study-library-contract.test.js && python3 test/d1-step11-schema.test.py && node test/step12-communication-contract.test.js && python3 test/d1-step12-schema.test.py && python3 test/event-registration-sql.test.py && node test/cloudflare-phase1-fixes.test.js && node test/cloudflare-step14-study-zone-contract.test.js && python3 test/d1-step14-schema.test.py"
+    "test:cloudflare": "node test/build-pages-safety.test.js && node test/cloudflare-foundation.test.js && node test/cloudflare-academic-years.test.js && node test/cloudflare-auth-contract.test.js && node test/cloudflare-password-recovery-contract.test.js && node test/cloudflare-academic-management-contract.test.js && python3 test/d1-model-schema.test.py && python3 test/d1-auth-schema.test.py && python3 test/d1-password-recovery.test.py && python3 test/d1-academic-relationships.test.py && node test/cloudflare-student-admission-contract.test.js && node test/cloudflare-student-curriculum-contract.test.js && node test/cloudflare-attendance-exam-results-contract.test.js && python3 test/d1-step6-schema.test.py && node test/cloudflare-assignment-submissions-contract.test.js && python3 test/d1-step7-schema.test.py && node test/cloudflare-projects-internships-contract.test.js && python3 test/d1-step8-schema.test.py && node test/step9-frontend-integration.test.js && node test/step10-detail-workflow-integration.test.js && node test/step11-study-library-contract.test.js && python3 test/d1-step11-schema.test.py && node test/step12-communication-contract.test.js && python3 test/d1-step12-schema.test.py && python3 test/event-registration-sql.test.py && node test/cloudflare-phase1-fixes.test.js && node test/cloudflare-phase1-security-hardening.test.js && node test/cloudflare-response-security-headers.test.js && node test/cloudflare-step14-study-zone-contract.test.js && python3 test/d1-step14-schema.test.py && python3 test/d1-social-schema.test.py && node --test test/cloudflare-*.test.js test/rate-limiter-header-bypass.test.js && node test/cloudflare-notification-event-integration.test.js",
+    "test:build-safety": "node test/build-pages-safety.test.js"
   },
   "keywords": [
     "kist",
@@ -27,6 +28,12 @@
     "bcryptjs": "^2.4.3"
   },
   "devDependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.24.15",
+    "socket.io": "^4.8.4",
     "wrangler": "^4.0.0"
   }
 }

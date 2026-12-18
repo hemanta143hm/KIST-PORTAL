@@ -30,9 +30,10 @@ button{padding:9px 13px;border:0;border-radius:8px;cursor:pointer;font-weight:65
 </div>
 <div id="questions"><div class="empty">Loading questions...</div></div>
 </section></main>
+<script src="../config/api-config.js"></script>
 <script>
 (()=>{
-const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const API = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
 const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
 const list=document.getElementById('questions'),msg=document.getElementById('message');
 const headers={'Authorization':'Bearer '+(token||'')};

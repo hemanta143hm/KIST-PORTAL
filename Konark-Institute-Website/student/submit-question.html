@@ -54,9 +54,10 @@
 </form>
 </div>
 </main>
+<script src="../config/api-config.js"></script>
 <script>
 (()=>{
-const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const API = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
 const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
 const box=document.getElementById('options'),form=document.getElementById('questionForm');
 const msg=document.getElementById('message');
