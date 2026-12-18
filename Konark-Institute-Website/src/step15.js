@@ -284,7 +284,7 @@ export async function handleStep15({ request, env, path, url, corsHeaders, verif
           )
         )
       ORDER BY p.created_at DESC LIMIT ? OFFSET ?
-    `).bind(me.id, me.id, me.id, limit, offset).all();
+    `).bind(me.id, me.id, limit, offset).all();
     const visible = [];
     for (const row of rows.results || []) {
       const author = await findStudent(row.author_student_id);
