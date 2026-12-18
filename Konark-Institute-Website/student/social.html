@@ -100,7 +100,7 @@
  async function loadConnections(kind,id){const target=id||mine.profile.studentId;const r=await api.get(`/api/social/students/${encodeURIComponent(target)}/${kind}`);$('connection-list').innerHTML=r.data.length?r.data.map(s=>studentCard({...s,followStatus:'NONE'})).join(''):'<div class="social-empty">No '+kind+' yet.</div>';}
  $('discover-form').addEventListener('submit',async e=>{e.preventDefault();try{await discover($('discover-query').value.trim());}catch(err){alert(err.message,true);}});
  $('visibility').addEventListener('change',async e=>{try{await api.patch('/api/social/privacy',{visibility:e.target.value});alert('Profile visibility updated.');}catch(err){alert(err.message,true);e.target.value=mine.visibility;}});
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.profile)await viewProfile(b.dataset.profile);else if(b.dataset.follow){
+ document.addEventListener('click',async e=>{const target=e.target instanceof Element?e.target:e.target?.parentElement;const b=target?.closest('button');if(!b||b.disabled)return;try{if(b.dataset.profile)await viewProfile(b.dataset.profile);else if(b.dataset.follow){
 b.disabled=true;
 const oldText=b.textContent;
 b.textContent='Sending…';
@@ -114,7 +114,7 @@ await loadRequests();
 b.disabled=false;
 b.textContent=oldText;
 }
-}else if(b.dataset.unfollow){await api.delete('/api/social/follow/'+encodeURIComponent(b.dataset.unfollow));alert('Follow removed.');await discover($('discover-query').value.trim());await loadMine();}else if(b.dataset.accept||b.dataset.reject){await api.patch('/api/social/requests/'+encodeURIComponent(b.dataset.accept||b.dataset.reject),{action:b.dataset.accept?'ACCEPT':'REJECT'});alert('Follow request updated.');await loadRequests();await loadMine();}else if(b.dataset.viewList)await loadConnections(b.dataset.viewList,b.dataset.id);}catch(err){alert(err.message||'Action failed.',true);}});
+}else if(b.dataset.unfollow){await api.delete('/api/social/follow/'+encodeURIComponent(b.dataset.unfollow));alert('Follow removed.');await discover($('discover-query').value.trim());await loadMine();}else if(b.dataset.accept||b.dataset.reject){await api.patch('/api/social/requests/'+encodeURIComponent(b.dataset.accept||b.dataset.reject),{action:b.dataset.accept?'ACCEPT':'REJECT'});alert('Follow request updated.');await loadRequests();await loadMine();}else if(b.dataset.viewList)await loadConnections(b.dataset.viewList,b.dataset.id);}catch(err){alert(err.message||'Action failed.',true);}},true);
  $('show-followers').onclick=()=>loadConnections('followers').catch(e=>alert(e.message,true));$('show-following').onclick=()=>loadConnections('following').catch(e=>alert(e.message,true));
  const side=$('portal-sidebar'),back=$('sidebar-backdrop');$('btn-toggle-sidebar').addEventListener('click',()=>{side.classList.toggle('show');back.classList.toggle('show');});back.addEventListener('click',()=>{side.classList.remove('show');back.classList.remove('show');});
  document.addEventListener('DOMContentLoaded',async()=>{try{if(!api.getToken()){location.href='../login.html';return;}await loadMine();await loadRequests();await loadFeed();const id=new URLSearchParams(location.search).get('studentId');if(id)await viewProfile(id);}catch(err){alert(err.message||'Unable to load student social.',true);}});
