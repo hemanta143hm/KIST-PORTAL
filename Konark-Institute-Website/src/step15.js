@@ -272,12 +272,19 @@ export async function handleStep15({ request, env, path, url, corsHeaders, verif
       JOIN d1_student s ON s.id = p.student_id
       JOIN d1_user u ON u.id = s.user_id AND u.status = 'ACTIVE' AND u.role = 'STUDENT'
       WHERE s.status = 'ACTIVE' AND s.student_status = 'ACTIVE'
-        AND (p.student_id = ? OR EXISTS (
-          SELECT 1 FROM d1_student_follow f
-          WHERE f.follower_student_id = ? AND f.followed_student_id = p.student_id AND f.status = 'ACCEPTED'
-        ))
+        AND (
+          p.student_id = ?
+          OR EXISTS (
+            SELECT 1 FROM d1_student_follow f
+            WHERE f.follower_student_id = ? AND f.followed_student_id = p.student_id AND f.status = 'ACCEPTED'
+          )
+          OR EXISTS (
+            SELECT 1 FROM d1_student_social_settings ss
+            WHERE ss.student_id = p.student_id AND ss.visibility = 'PUBLIC'
+          )
+        )
       ORDER BY p.created_at DESC LIMIT ? OFFSET ?
-    `).bind(me.id, me.id, limit, offset).all();
+    `).bind(me.id, me.id, me.id, limit, offset).all();
     const visible = [];
     for (const row of rows.results || []) {
       const author = await findStudent(row.author_student_id);
