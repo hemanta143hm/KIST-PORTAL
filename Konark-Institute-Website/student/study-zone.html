@@ -55,10 +55,11 @@
 </section>
 </div></main>
 </div></div>
+<script src="../config/api-config.js"></script>
 <script>
 (()=>{
 'use strict';
-const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const API = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
 const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
 const $=id=>document.getElementById(id);
 let activeAttempt=null,selected=null,timer=null,deadline=0,questions=[];

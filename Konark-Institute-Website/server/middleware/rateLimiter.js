@@ -35,11 +35,9 @@ function createRateLimiter(options = {}) {
   }
 
   return function rateLimiter(req, res, next) {
-    // Allow bypassing in automated regression tests unless specifically testing rate limiting
-    if (
-      (process.env.NODE_ENV === 'test' || req.headers['x-test-suite']) &&
-      !req.headers['x-test-rate-limit']
-    ) {
+    // Only the trusted test process environment may bypass rate limiting.
+    // Never trust client-controlled request headers for security decisions.
+    if (process.env.NODE_ENV === 'test' && !req.headers['x-test-rate-limit']) {
       return next();
     }
 

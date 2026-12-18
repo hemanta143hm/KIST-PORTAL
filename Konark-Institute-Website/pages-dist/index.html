@@ -107,19 +107,55 @@
           </button>
         </div>
 
-        <!-- Campus Architectural Illustration Banner (Phase 20 Visual Identity) -->
-        <div class="kist-slide-up kist-stagger-3" style="margin-top: 2.75rem; position: relative; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid var(--border-color);">
-          <img data-kist-brand="campus-hero" src="assets/images/branding/kist-campus.jpg" alt="Konark Institute of Science and Technology Campus" style="width: 100%; height: auto; display: block; max-height: 420px; object-fit: cover;" class="kist-card-hover kist-brand-campus-hero">
-          <div style="position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(180deg, transparent 0%, rgba(11,37,69,0.92) 100%); padding: 1.5rem; color: #ffffff; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; text-align: left;">
-            <div>
-              <span style="font-size: 0.8125rem; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.08em;">Official Campus Environment</span>
-              <h3 style="color: #ffffff; margin: 0.25rem 0 0; font-size: 1.25rem;">State-of-the-Art Academic Infrastructure & Laboratories</h3>
-            </div>
-            <a href="login.html" class="btn btn-sm btn-primary kist-btn-interactive" style="box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
-              Enter Portal Gateway →
-            </a>
-          </div>
-        </div>
+        <!-- KIST Professional Hero Slider -->
+<div class="kist-hero-slider kist-slide-up kist-stagger-3"
+     id="kistHeroSlider"
+     aria-label="KIST Campus Highlights">
+
+  <div class="kist-slider-track">
+    <div class="kist-slider-slide active">
+      <img src="assets/images/kist_campus.svg"
+           alt="KIST campus illustration"
+           class="kist-slider-image">
+      <div class="kist-slider-caption">
+        <span>WELCOME TO KIST</span>
+        <h3>Learn Today, Lead Tomorrow</h3>
+        <a href="login.html" class="btn btn-primary">Enter Portal Gateway →</a>
+      </div>
+    </div>
+
+    <div class="kist-slider-slide" hidden>
+      <img src="assets/images/kist_campus.svg"
+           alt="KIST academic campus illustration"
+           class="kist-slider-image">
+      <div class="kist-slider-caption">
+        <span>ACADEMIC EXCELLENCE</span>
+        <h3>Build Your Future with Knowledge</h3>
+        <a href="#about" class="btn btn-primary">Explore KIST →</a>
+      </div>
+    </div>
+
+    <div class="kist-slider-slide" hidden>
+      <img src="assets/images/kist_campus.svg"
+           alt="KIST student portal illustration"
+           class="kist-slider-image">
+      <div class="kist-slider-caption">
+        <span>STUDENT PORTAL</span>
+        <h3>Your Learning Journey Starts Here</h3>
+        <a href="login.html" class="btn btn-primary">Get Started →</a>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="kist-slider-arrow prev" aria-label="Previous slide">‹</button>
+  <button type="button" class="kist-slider-arrow next" aria-label="Next slide">›</button>
+
+  <div class="kist-slider-dots" aria-label="Choose slide">
+    <button type="button" class="active" aria-label="Slide 1"></button>
+    <button type="button" aria-label="Slide 2"></button>
+    <button type="button" aria-label="Slide 3"></button>
+  </div>
+</div>
       </div>
     </section>
 

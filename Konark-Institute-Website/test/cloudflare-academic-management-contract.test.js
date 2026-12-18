@@ -17,3 +17,10 @@ assert(worker.includes('A syllabus already exists for this academic structure at
 assert(worker.includes('versions:versions.map'),'Syllabus version history response missing');
 assert(worker.includes('referenceBooks'),'Syllabus reference book handling missing');
 console.log('Academic management parity checks passed.');
+
+// Patch 17: preserve legacy OWNER-only statistics and semester generation contract.
+assert(worker.includes("if (authUser.role !== 'OWNER') return jsonResponse({success:false,message:'Owner authorization required.'},403,corsHeaders);\n          const stats="),'Academic statistics must remain OWNER-only.');
+assert(worker.includes("academicMatch[1]==='semesters' && request.method==='POST' && key==='generate'"),'POST /api/semesters/generate route missing.');
+assert(worker.includes('createdCount:created.length,skippedCount:skipped.length,totalSemesters'),'Semester generation response contract missing.');
+assert(worker.includes("if(authUser.role!=='TEACHER')return jsonResponse({success:false,message:'Teacher authorization required.'},403,corsHeaders);"),'Teaching assignment /me must be TEACHER-only, matching Express.');
+console.log('Patch 17 academic route parity checks passed.');

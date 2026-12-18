@@ -667,8 +667,13 @@
         });
       }
 
+      document.addEventListener('kist:notifications-updated', (event) => {
+        if (!event.detail?.initial) loadNotifications();
+      });
+
       loadNotifications();
     })();
   </script>
+  <script src="../scripts/notification-live-sync.js" defer></script>
 </body>
 </html>

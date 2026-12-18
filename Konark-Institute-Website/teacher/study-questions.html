@@ -36,10 +36,11 @@
 <div id="questions"><div class="empty">Loading questions...</div></div>
 </section>
 </main>
+<script src="../config/api-config.js"></script>
 <script>
 (()=>{
 'use strict';
-const API='https://kist-college-portal.malikhemanta297.workers.dev';
+const API = (window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
 const token=localStorage.getItem('kist_portal_token')||sessionStorage.getItem('kist_portal_token');
 const list=document.getElementById('questions');
 const msg=document.getElementById('message');

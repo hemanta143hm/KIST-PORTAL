@@ -225,3 +225,89 @@ function showToast(message) {
 }
 
 window.showToast = showToast;
+
+/* KIST Professional Hero Slider */
+(function initKistHeroSlider() {
+  function setupSlider() {
+    const slider = document.getElementById('kistHeroSlider');
+    if (!slider || slider.dataset.initialized === 'true') return;
+
+    const slides = Array.from(slider.querySelectorAll('.kist-slider-slide'));
+    const dots = Array.from(slider.querySelectorAll('.kist-slider-dots button'));
+    const prev = slider.querySelector('.kist-slider-arrow.prev');
+    const next = slider.querySelector('.kist-slider-arrow.next');
+
+    if (slides.length < 2) return;
+
+    slider.dataset.initialized = 'true';
+
+    let current = 0;
+    let timer = null;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function showSlide(index) {
+      current = (index + slides.length) % slides.length;
+
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === current);
+        slide.hidden = i !== current;
+        slide.setAttribute('aria-hidden', i === current ? 'false' : 'true');
+      });
+
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('active', i === current);
+        dot.setAttribute('aria-current', i === current ? 'true' : 'false');
+      });
+    }
+
+    function stopAutoSlide() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function startAutoSlide() {
+      stopAutoSlide();
+      if (!reducedMotion && !document.hidden) {
+        timer = setInterval(() => showSlide(current + 1), 5000);
+      }
+    }
+
+    prev?.addEventListener('click', () => {
+      showSlide(current - 1);
+      startAutoSlide();
+    });
+
+    next?.addEventListener('click', () => {
+      showSlide(current + 1);
+      startAutoSlide();
+    });
+
+    dots.forEach((dot, i) => {
+      dot.addEventListener('click', () => {
+        showSlide(i);
+        startAutoSlide();
+      });
+    });
+
+    slider.addEventListener('mouseenter', stopAutoSlide);
+    slider.addEventListener('mouseleave', startAutoSlide);
+    slider.addEventListener('focusin', stopAutoSlide);
+    slider.addEventListener('focusout', startAutoSlide);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopAutoSlide();
+      else startAutoSlide();
+    });
+
+    showSlide(0);
+    startAutoSlide();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupSlider);
+  } else {
+    setupSlider();
+  }
+})();

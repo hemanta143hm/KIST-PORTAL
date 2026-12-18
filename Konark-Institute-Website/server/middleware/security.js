@@ -88,7 +88,7 @@ function secureCors(req, res, next) {
   );
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Requested-With, Accept, Origin, x-test-suite'
+    'Content-Type, Authorization, X-Requested-With, Accept, Origin'
   );
 
   if (req.method === 'OPTIONS') {

@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const script=fs.readFileSync(path.join(__dirname,'..','scripts','model-mapping-audit.js'),'utf8');
+assert.match(script,/READ-ONLY static source inspection/);
+assert.match(script,/d1_student/);
+assert.match(script,/d1_user/);
+assert.match(script,/Event:null/);
+assert.match(script,/REVIEW_GOOGLE_DRIVE_FILE_REFERENCE/);
+assert.match(script,/REVIEW_SENSITIVE_FIELDS_AND_HASH_POLICY/);
+assert.doesNotMatch(script,/fetch\s*\(|https?:\/\//);
+assert.match(script,/No data import is authorized/);
+console.log('Patch 21 model mapping audit contract checks passed.');

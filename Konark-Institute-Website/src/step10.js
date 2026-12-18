@@ -29,8 +29,8 @@ export async function handleStep10({request,env,path,url,corsHeaders,verifyAuthT
   const {page,limit,offset}=pageArgs(url);
 
   const student=user.role==='STUDENT'
-    ? await env.DB.prepare('SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1')
-        .bind(user.userId,key).first()
+    ? await env.DB.prepare("SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1")
+        .bind(user.userId).first()
     : null;
 
   // Owner institutional analytics
@@ -280,7 +280,7 @@ export async function handleStep10({request,env,path,url,corsHeaders,verifyAuthT
         SELECT 1 FROM d1_scholarship_application
         WHERE scholarship_id=? AND student_id=?
       )`)
-      .bind(id,applicationId,scholarshipId,student.id,key,JSON.stringify(documents),
+      .bind(id,applicationId,scholarshipId,student.id,user.userId,JSON.stringify(documents),
         clean(b.remarks,2000),now,now,now,scholarshipId,student.id).run();
     if(!inserted.meta?.changes)
       return json({success:false,message:'You have already applied for this scholarship.'},409,corsHeaders);

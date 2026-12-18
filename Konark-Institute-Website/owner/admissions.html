@@ -22,6 +22,10 @@ th,td{text-align:left;padding:11px;border-bottom:1px solid var(--border-color,#d
 .field label{display:block;font-weight:600;margin-bottom:5px}
 .field input,.field select,.field textarea{width:100%;box-sizing:border-box}
 .stats{display:flex;gap:12px;flex-wrap:wrap}
+.stats-grid-5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.stats-grid-5 .stat{min-width:0;background:var(--bg-surface,#fff)}
+@media(max-width:900px){.stats-grid-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.stats-grid-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stat{padding:15px;border:1px solid var(--border-color,#ddd);border-radius:9px;min-width:115px}
 #message{padding:10px;margin:10px 0}
 </style>
@@ -32,7 +36,7 @@ th,td{text-align:left;padding:11px;border-bottom:1px solid var(--border-color,#d
   <p><a href="dashboard.html">← Owner Dashboard</a> | <a href="../admission.html" target="_blank">Public Admission Form</a> | <a href="../admission-status.html" target="_blank">Applicant Status Page</a></p>
   <div id="message" role="status"></div>
 
-  <div class="stats">
+  <div class="stats stats-grid-5">
     <div class="stat">Total <strong id="total">0</strong></div>
     <div class="stat">Submitted <strong id="submitted">0</strong></div>
     <div class="stat">Under Review <strong id="review">0</strong></div>
@@ -42,7 +46,7 @@ th,td{text-align:left;padding:11px;border-bottom:1px solid var(--border-color,#d
 
   <div class="toolbar">
     <input id="search" placeholder="Search name, email, phone or ID">
-    <select id="filter">
+    <select id="status-filter">
       <option value="">All statuses</option>
       <option value="SUBMITTED">Submitted</option>
       <option value="UNDER_REVIEW">Under Review</option>
@@ -58,12 +62,12 @@ th,td{text-align:left;padding:11px;border-bottom:1px solid var(--border-color,#d
         <th>Application ID</th><th>Applicant</th><th>Contact</th>
         <th>Program / Branch</th><th>Status</th><th>Submitted</th><th>Action</th>
       </tr></thead>
-      <tbody id="rows"><tr><td colspan="7">Loading applications...</td></tr></tbody>
+      <tbody id="applications-tbody"><tr><td colspan="7">Loading applications...</td></tr></tbody>
     </table>
   </div>
 </div>
 
-<div class="modal" id="editor">
+<div class="modal" id="review-modal">
   <div class="modal-box">
     <h2 id="edit-title">Review Application</h2>
     <div id="app-details"></div>
@@ -153,11 +157,11 @@ function verifyUser() {
   return true;
 }
 async function loadApplications() {
-  const body=document.getElementById('rows');
+  const body=document.getElementById('applications-tbody');
   body.innerHTML='<tr><td colspan="7">Loading...</td></tr>';
   try {
     const params=new URLSearchParams({limit:'100'});
-    if(document.getElementById('filter').value) params.set('status',document.getElementById('filter').value);
+    if(document.getElementById('status-filter').value) params.set('status',document.getElementById('status-filter').value);
     if(document.getElementById('search').value.trim()) params.set('q',document.getElementById('search').value.trim());
     const data=await api('/api/admissions?'+params.toString());
     applications=data.applications||[];
@@ -206,7 +210,7 @@ function openEditor(id) {
   document.getElementById('report-venue').value=a.reportingVenue||'';
   document.getElementById('documents').value=(a.requiredDocuments||[]).join('\n');
   document.getElementById('instructions').value=a.admissionInstructions||'';
-  document.getElementById('editor').classList.add('open');
+  document.getElementById('review-modal').classList.add('open');
 }
 document.getElementById('edit-form').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -225,7 +229,7 @@ document.getElementById('edit-form').addEventListener('submit',async e=>{
   save.disabled=true;
   try {
     await api('/api/admissions/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});
-    document.getElementById('editor').classList.remove('open');
+    document.getElementById('review-modal').classList.remove('open');
     message('Application and admission schedule saved.');
     await loadApplications();
   } catch(err) {
@@ -234,9 +238,9 @@ document.getElementById('edit-form').addEventListener('submit',async e=>{
     save.disabled=false;
   }
 });
-document.getElementById('close').addEventListener('click',()=>document.getElementById('editor').classList.remove('open'));
+document.getElementById('close').addEventListener('click',()=>document.getElementById('review-modal').classList.remove('open'));
 document.getElementById('refresh').addEventListener('click',loadApplications);
-document.getElementById('filter').addEventListener('change',loadApplications);
+document.getElementById('status-filter').addEventListener('change',loadApplications);
 let searchTimer;
 document.getElementById('search').addEventListener('input',()=>{
   clearTimeout(searchTimer);

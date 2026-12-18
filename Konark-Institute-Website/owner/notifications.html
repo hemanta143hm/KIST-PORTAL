@@ -390,9 +390,14 @@
       }
 
       btnRefresh.addEventListener('click', fetchOwnerStats);
+      document.addEventListener('kist:notifications-updated', (event) => {
+        if (!event.detail?.initial) fetchOwnerStats();
+      });
+
       fetchOwnerStats();
     })();
   </script>
   <script src="../scripts/app.js"></script>
+  <script src="../scripts/notification-live-sync.js" defer></script>
 </body>
 </html>

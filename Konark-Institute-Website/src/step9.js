@@ -23,8 +23,8 @@ export async function handleStep9({request,env,path,url,corsHeaders,verifyAuthTo
 
   const owner=OWNER(user);
   const student=STUDENT(user)
-    ? await env.DB.prepare('SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1')
-        .bind(user.userId,user.userKey||user.userId).first()
+    ? await env.DB.prepare("SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1")
+        .bind(user.userId).first()
     : null;
   const {page,limit,offset}=pageArgs(url);
   const now=stamp();

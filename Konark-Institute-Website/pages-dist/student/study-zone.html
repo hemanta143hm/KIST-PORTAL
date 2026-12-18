@@ -93,7 +93,7 @@ async function startQuestion(id){
   message($('quiz-prompt'),activeAttempt.prompt);
   $('quiz-options').innerHTML=activeAttempt.options.map((o,i)=>'<button type="button" class="sz-option" data-option="'+i+'">'+String.fromCharCode(65+i)+'. '+escapeHtml(o)+'</button>').join('');
   $('quiz-options').querySelectorAll('[data-option]').forEach(b=>b.addEventListener('click',()=>{
-    if($('submit-answer').disabled===false&&$('quiz-result').hidden){
+    if($('quiz-result').hidden){
       selected=Number(b.dataset.option);
       $('quiz-options').querySelectorAll('.sz-option').forEach(x=>x.classList.toggle('selected',x===b));
       $('submit-answer').disabled=false;
