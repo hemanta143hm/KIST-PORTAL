@@ -17,11 +17,11 @@ class StudentSocialSchemaTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         migration_files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        expected = [f"{i:04d}_" for i in range(1, 26)]
+        expected = [f"{i:04d}_" for i in range(1, 27)]
         actual_prefixes = [p.name[:5] for p in migration_files]
         if actual_prefixes != expected:
             raise AssertionError(
-                "Expected exactly numbered migrations 0001 through 0025; "
+                "Expected exactly numbered migrations 0001 through 0026; "
                 f"found {actual_prefixes}"
             )
         for migration in migration_files:

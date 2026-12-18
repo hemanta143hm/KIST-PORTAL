@@ -8,6 +8,7 @@ import { handleStep10 } from "./step10.js";
 import { handleStep13 } from "./step13.js";
 import { handleStep14 } from "./step14.js";
 import { handleStep15 } from "./step15.js";
+import { handleVisitorCounter } from "./visitor-counter.js";
 import { handleStep9 } from "./step9.js";
 import { handleStep11 } from "./step11.js";
 import { handleStep12 } from "./step12.js";
@@ -197,6 +198,10 @@ export default {
           corsHeaders
         );
       }
+
+      // Public visitor counter: intentionally available without login.
+      const visitorCounterResponse = await handleVisitorCounter({ request, env, path, corsHeaders });
+      if (visitorCounterResponse) return visitorCounterResponse;
 
       // 2. Authentication: canonical d1_user accounts + persistent sessions.
       if (path === '/api/auth/login' && request.method === 'POST') {

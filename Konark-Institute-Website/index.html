@@ -159,6 +159,142 @@
       </div>
     </section>
 
+
+    <!-- Public Student Leaderboard -->
+    <style>
+      .home-leaderboard {
+        padding: 4rem 0;
+        background: linear-gradient(145deg, #07152d, #101b3b);
+        color: #fff;
+      }
+      .home-leaderboard .lb-heading {
+        text-align: center;
+        max-width: 700px;
+        margin: 0 auto 2rem;
+      }
+      .home-leaderboard .lb-heading p { color: #b8c7e6; }
+      .lb-panel {
+        max-width: 950px;
+        margin: auto;
+        background: rgba(255,255,255,.07);
+        border: 1px solid rgba(103,232,249,.22);
+        border-radius: 22px;
+        padding: 1.2rem;
+        box-shadow: 0 15px 45px rgba(0,0,0,.2);
+      }
+      .lb-list { display: grid; gap: .75rem; }
+      .lb-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 1rem;
+        border: 1px solid rgba(255,255,255,.1);
+        border-radius: 15px;
+        background: rgba(255,255,255,.055);
+        min-width: 0;
+      }
+      .lb-rank {
+        width: 42px;
+        height: 42px;
+        display: grid;
+        place-items: center;
+        border-radius: 13px;
+        background: rgba(34,211,238,.13);
+        color: #67e8f9;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+      .lb-item:nth-child(1) .lb-rank {
+        background: linear-gradient(135deg,#facc15,#f59e0b);
+        color: #261900;
+      }
+      .lb-item:nth-child(2) .lb-rank {
+        background: linear-gradient(135deg,#e5e7eb,#94a3b8);
+        color: #172033;
+      }
+      .lb-item:nth-child(3) .lb-rank {
+        background: linear-gradient(135deg,#fb923c,#b45309);
+        color: #fff;
+      }
+      .lb-avatar {
+        width: 43px;
+        height: 43px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg,#0891b2,#7c3aed);
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+      .lb-info { flex: 1; min-width: 0; }
+      .lb-info strong {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      .lb-info small {
+        display: block;
+        color: #b8c7e6;
+        margin-top: 3px;
+      }
+      .lb-points { text-align: right; white-space: nowrap; }
+      .lb-points strong {
+        display: block;
+        color: #67e8f9;
+        font-size: 1.1rem;
+      }
+      .lb-points small { color: #b8c7e6; }
+      .lb-profile {
+        display: inline-block;
+        color: #67e8f9;
+        font-size: .82rem;
+        margin-top: 5px;
+        text-decoration: underline;
+      }
+      .lb-status {
+        text-align: center;
+        color: #cbd5e1;
+        padding: 1.5rem;
+      }
+      .lb-footer { text-align: center; margin-top: 1.4rem; }
+      .lb-footer a {
+        display: inline-block;
+        padding: .8rem 1.3rem;
+        border-radius: 12px;
+        background: linear-gradient(100deg,#0891b2,#7c3aed);
+        color: white;
+        text-decoration: none;
+        font-weight: 700;
+      }
+      @media(max-width:520px) {
+        .home-leaderboard { padding: 2.8rem 0; }
+        .lb-panel { padding: .7rem; }
+        .lb-item { gap: .65rem; padding: .75rem; }
+        .lb-rank { width: 34px; height: 34px; }
+        .lb-avatar { width: 36px; height: 36px; }
+        .lb-points strong { font-size: .95rem; }
+      }
+    </style>
+
+    <section class="home-leaderboard" id="student-leaderboard">
+      <div class="container">
+        <div class="lb-heading">
+          <span style="color:#67e8f9;font-weight:700;letter-spacing:2px">
+            KIST STUDENT ACHIEVEMENTS
+          </span>
+          <h2 style="color:#fff;margin:.6rem 0">🏆 Student Leaderboard</h2>
+          <p>Discover the top-performing students of our learning community. Rankings update from Study Zone activity.</p>
+        </div>
+        <div class="lb-panel">
+          <div id="home-leaderboard-list" class="lb-list" aria-live="polite">
+            <div class="lb-status">Loading student rankings…</div>
+          </div>
+          <div class="lb-footer">
+            <a href="student/leaderboard.html">View Full Leaderboard →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Quick Portal Info Section -->
     <section id="about" style="padding: 3.5rem 0; background-color: var(--bg-surface);">
       <div class="container">
@@ -319,6 +455,50 @@
       </div>
     </section>
 
+
+    <!-- Public Neon Visitor Counter -->
+    <section id="visitor-counter" class="kist-visitor-section" aria-labelledby="visitor-counter-title">
+      <div class="container">
+        <div class="kist-visitor-card">
+          <div class="kist-visitor-label">KIST DIGITAL CAMPUS</div>
+          <h2 id="visitor-counter-title">Our Growing Campus Community</h2>
+          <p>Thank you for being part of the KIST digital community.</p>
+          <div id="kistVisitorCount" class="kist-visitor-number" aria-live="polite">--</div>
+          <div class="kist-visitor-caption">TOTAL RECORDED VISITS</div>
+          <div id="kistVisitorStatus" class="kist-visitor-status" role="status">Connecting to live counter…</div>
+        </div>
+      </div>
+    </section>
+
+    <style>
+      .kist-visitor-section { padding: 3.5rem 0; background: var(--bg-app); }
+      .kist-visitor-card {
+        position: relative; overflow: hidden; text-align: center; padding: 2.5rem 1rem;
+        border-radius: 22px; color: #e8fbff;
+        background: radial-gradient(circle at 50% 0%, #164e70 0%, #101a3b 48%, #080d20 100%);
+        border: 1px solid rgba(34, 211, 238, .45);
+        box-shadow: 0 0 22px rgba(34, 211, 238, .16), inset 0 0 28px rgba(59, 130, 246, .10);
+      }
+      .kist-visitor-label { color: #67e8f9; font-size: .75rem; letter-spacing: .22em; font-weight: 800; }
+      .kist-visitor-card h2 { color: #fff; margin: .65rem 0; }
+      .kist-visitor-card p { color: #c4d8ed; margin-bottom: 1.25rem; }
+      .kist-visitor-number {
+        color: #a5f3fc; font-size: clamp(2.8rem, 10vw, 5.5rem); line-height: 1.1;
+        font-weight: 900; letter-spacing: .06em; font-variant-numeric: tabular-nums;
+        text-shadow: 0 0 10px rgba(34, 211, 238, .9), 0 0 28px rgba(34, 211, 238, .55);
+        animation: kistVisitorGlow 2.4s ease-in-out infinite alternate;
+      }
+      .kist-visitor-caption { color: #67e8f9; font-size: .75rem; letter-spacing: .2em; margin-top: .65rem; font-weight: 800; }
+      .kist-visitor-status { color: #a9c5dc; font-size: .8rem; margin-top: 1.1rem; }
+      @keyframes kistVisitorGlow {
+        from { filter: drop-shadow(0 0 2px rgba(34, 211, 238, .25)); }
+        to { filter: drop-shadow(0 0 10px rgba(34, 211, 238, .65)); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .kist-visitor-number { animation: none; }
+      }
+    </style>
+
     <!-- Campus & Contact Section -->
     <section id="contact" style="padding: 3.5rem 0; background-color: var(--bg-surface);">
       <div class="container">
@@ -437,5 +617,7 @@
   <script src="scripts/brand.js"></script>
   <script src="scripts/animations.js"></script>
   <script src="scripts/app.js"></script>
+  <script src="scripts/home-leaderboard.js" defer></script>
+  <script src="scripts/visitor-counter.js" defer></script>
 </body>
 </html>
