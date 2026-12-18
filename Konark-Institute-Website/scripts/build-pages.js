@@ -13,7 +13,15 @@ function copyDirectory(source, destination) {
     const from = path.join(source, entry.name);
     const to = path.join(destination, entry.name);
     if (entry.isDirectory()) copyDirectory(from, to);
-    else if (entry.name !== 'build-pages.js' && /\.(html|css|js|mjs|json|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|otf|pdf)$/i.test(entry.name)) {
+    else if (
+      entry.name !== 'build-pages.js' &&
+      !(path.basename(source) === 'scripts' && [
+        'migration-preflight-audit.js',
+        'model-mapping-audit.js',
+        'patch-22-field-mapping-audit.js'
+      ].includes(entry.name)) &&
+      /\.(html|css|js|mjs|json|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|otf|pdf)$/i.test(entry.name)
+    ) {
       fs.copyFileSync(from, to);
     }
   }
