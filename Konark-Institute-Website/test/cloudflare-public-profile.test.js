@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 const step = fs.readFileSync(new URL('../src/step15.js', import.meta.url), 'utf8');
 const home = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const homeScript = fs.readFileSync(new URL('../scripts/home-leaderboard.js', import.meta.url), 'utf8');
 const page = fs.readFileSync(new URL('../student/public-profile.html', import.meta.url), 'utf8');
 
 test('public profile route is handled before student authentication', () => {
@@ -27,7 +28,7 @@ test('public profile API only returns explicitly public active student profiles'
 });
 
 test('home leaderboard links to the separate public profile page', () => {
-  assert.match(home, /student\/public-profile\.html\?studentId=/);
+  assert.match(home + homeScript, /student\/public-profile\.html\?studentId=/);
   assert.doesNotMatch(home, /student\/social\.html\?studentId=/);
 });
 
