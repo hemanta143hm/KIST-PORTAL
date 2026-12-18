@@ -72,6 +72,26 @@ try {
     copyDirectory(path.join(root, directory), path.join(staging, directory));
   }
 
+  // Inject the lightweight butterfly effect into every published HTML page.
+  function injectButterflyAssets(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        injectButterflyAssets(target);
+      } else if (entry.isFile() && entry.name.endsWith('.html')) {
+        let html = fs.readFileSync(target, 'utf8');
+        if (!html.includes('butterfly-click.css')) {
+          html = html.replace('</head>', '  <link rel="stylesheet" href="/styles/butterfly-click.css">\n</head>');
+        }
+        if (!html.includes('butterfly-click.js')) {
+          html = html.replace('</body>', '  <script src="/scripts/butterfly-click.js" defer></script>\n</body>');
+        }
+        fs.writeFileSync(target, html, 'utf8');
+      }
+    }
+  }
+  injectButterflyAssets(staging);
+
   const stagedApiConfigPath = path.join(staging, 'config', 'api-config.js');
   fs.mkdirSync(path.dirname(stagedApiConfigPath), { recursive: true });
   fs.writeFileSync(stagedApiConfigPath, generatedApiConfig, 'utf8');
