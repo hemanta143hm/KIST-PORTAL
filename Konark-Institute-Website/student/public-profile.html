@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="index,follow">
+  <title>Student Public Profile | KIST</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;padding:24px 16px;font-family:Arial,sans-serif;color:#edf3ff;background:radial-gradient(circle at top,#182b52,#080d1b 65%)}
+    .wrap{max-width:720px;margin:35px auto}
+    .back{color:#9bc5ff;text-decoration:none}
+    .card{margin-top:22px;padding:28px;border:1px solid #34496e;border-radius:22px;background:#101a2e;box-shadow:0 18px 55px #0006}
+    .head{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+    .avatar{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#263b60;border:2px solid #68baff}
+    .initials{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:#263b60;color:#8ed8ff;font-size:30px;font-weight:bold}
+    h1{margin:0 0 8px;font-size:25px}
+    .muted{color:#aab9d1;line-height:1.6}
+    .tag{display:inline-block;margin-top:8px;padding:6px 11px;border-radius:20px;background:#173b50;color:#8de4ff;font-size:12px}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+    .stat{padding:18px 10px;text-align:center;border-radius:14px;background:#172641;border:1px solid #2d4263}
+    .stat strong{display:block;font-size:24px;color:#83d7ff}
+    .stat span{display:block;margin-top:7px;color:#aab9d1;font-size:12px}
+    #status{text-align:center;color:#b8c9e2;padding:28px 10px}
+    @media(max-width:480px){.card{padding:20px}.stats{gap:7px}.stat{padding:14px 5px}.stat strong{font-size:20px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back" href="../index.html">← Back to Home</a>
+    <section class="card" aria-live="polite">
+      <div id="status">Loading public student profile…</div>
+      <div id="profile" hidden>
+        <div class="head">
+          <div id="avatar"></div>
+          <div>
+            <h1 id="name"></h1>
+            <div class="muted" id="course"></div>
+            <span class="tag">PUBLIC STUDENT PROFILE</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><strong id="points">0</strong><span>Study Points</span></div>
+          <div class="stat"><strong id="attempts">0</strong><span>Attempts</span></div>
+          <div class="stat"><strong id="correct">0</strong><span>Correct Answers</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../config/api-config.js"></script>
+  <script>
+  (() => {
+    const status = document.getElementById('status');
+    const profile = document.getElementById('profile');
+    const params = new URLSearchParams(location.search);
+    const studentId = params.get('studentId');
+
+    const showError = message => {
+      status.textContent = message;
+      status.hidden = false;
+      profile.hidden = true;
+    };
+
+    if (!studentId || studentId.length > 100) {
+      showError('Student profile not found.');
+      return;
+    }
+
+    const apiBase = String(window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
+    fetch(apiBase + '/api/social/public-profile/' + encodeURIComponent(studentId))
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'This profile is private or unavailable.');
+        }
+        return result.data;
+      })
+      .then(student => {
+        document.getElementById('name').textContent = student.name || 'KIST Student';
+        document.getElementById('course').textContent =
+          [student.program, student.branch].filter(Boolean).join(' · ') || 'KIST Student';
+
+        const avatar = document.getElementById('avatar');
+        const photo = String(student.profilePhoto || '');
+        if (/^https?:\/\//i.test(photo)) {
+          const img = document.createElement('img');
+          img.className = 'avatar';
+          img.alt = 'Student profile photo';
+          img.referrerPolicy = 'no-referrer';
+          img.src = photo;
+          avatar.replaceChildren(img);
+        } else {
+          const initials = document.createElement('div');
+          initials.className = 'initials';
+          initials.textContent = (student.name || 'K').trim().split(/\s+/)
+            .slice(0, 2).map(part => part[0] || '').join('').toUpperCase();
+          avatar.replaceChildren(initials);
+        }
+
+        document.getElementById('points').textContent = Number(student.points || 0).toLocaleString('en-IN');
+        document.getElementById('attempts').textContent = Number(student.attempts || 0).toLocaleString('en-IN');
+        document.getElementById('correct').textContent = Number(student.correctAnswers || 0).toLocaleString('en-IN');
+        status.hidden = true;
+        profile.hidden = false;
+      })
+      .catch(error => showError(error.message || 'Profile is unavailable.'));
+  })();
+  </script>
+</body>
+</html>

@@ -18,6 +18,59 @@ const pageArgs = url => {
 export async function handleStep15({ request, env, path, url, corsHeaders, verifyAuthToken }) {
   if (!path.startsWith('/api/social/')) return null;
 
+  // Public, read-only profile. Only explicitly PUBLIC student profiles are exposed.
+  const publicProfileMatch = path.match(/^\/api\/social\/public-profile\/([^/]+)$/);
+  if (publicProfileMatch && request.method === 'GET') {
+    let studentCode;
+    try {
+      studentCode = decodeURIComponent(publicProfileMatch[1]);
+    } catch {
+      return json({ success: false, message: 'Public profile not found.' }, 404, corsHeaders);
+    }
+
+    const db = env.DB;
+    const student = await db.prepare(`
+      SELECT s.id, s.student_id, s.name, s.program, s.branch, s.profile_photo
+      FROM d1_student s
+      JOIN d1_user u ON u.id = s.user_id
+        AND u.status = 'ACTIVE' AND u.role = 'STUDENT'
+      JOIN d1_student_social_settings ss ON ss.student_id = s.id
+        AND ss.visibility = 'PUBLIC'
+      WHERE s.student_id = ?
+        AND s.status = 'ACTIVE'
+        AND s.student_status = 'ACTIVE'
+      LIMIT 1
+    `).bind(studentCode).first();
+
+    // Same response for private, missing and inactive profiles.
+    if (!student) {
+      return json({ success: false, message: 'Public profile not found.' }, 404, corsHeaders);
+    }
+
+    const stats = await db.prepare(`
+      SELECT
+        COALESCE(SUM(a.points_awarded), 0) AS points,
+        COUNT(a.id) AS attempts,
+        COALESCE(SUM(CASE WHEN a.is_correct = 1 THEN 1 ELSE 0 END), 0) AS correctAnswers
+      FROM d1_study_attempt a
+      WHERE a.student_id = ? AND a.submitted_at IS NOT NULL
+    `).bind(student.id).first();
+
+    return json({
+      success: true,
+      data: {
+        studentId: student.student_id,
+        name: student.name,
+        program: student.program,
+        branch: student.branch,
+        profilePhoto: student.profile_photo || '',
+        points: Number(stats?.points || 0),
+        attempts: Number(stats?.attempts || 0),
+        correctAnswers: Number(stats?.correctAnswers || 0)
+      }
+    }, 200, corsHeaders);
+  }
+
   const user = await verifyAuthToken(
     request.headers.get('Authorization') || request.headers.get('x-kist-token'), env
   );

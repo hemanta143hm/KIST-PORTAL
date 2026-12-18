@@ -31,7 +31,7 @@ export async function handleStep14({request,env,path,corsHeaders,verifyAuthToken
       LIMIT 100
     `).bind(category,category).all();
     const data=(rows.results||[]).map((r,i)=>({
-      rank:i+1,name:r.name,program:r.program,branch:r.branch,
+      rank:i+1,studentId:r.studentCode,name:r.name,program:r.program,branch:r.branch,
       points:Number(r.points||0),attempts:Number(r.attempts||0),
       correctAnswers:Number(r.correctAnswers||0)
     }));
