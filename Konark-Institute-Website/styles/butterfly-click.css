@@ -1,29 +1,41 @@
 .butterfly-click {
   position: fixed;
-  left: 0;
-  top: 0;
   z-index: 999999;
   pointer-events: none;
   user-select: none;
-  font-size: 17px;
+  font-size: 23px;
   line-height: 1;
-  will-change: transform, opacity;
-  animation: butterfly-fly 1.15s ease-out forwards;
+  will-change: transform, opacity, filter;
+  filter:
+    drop-shadow(0 0 5px var(--neon-colour))
+    drop-shadow(0 0 12px var(--neon-colour));
+  animation: butterfly-neon-fly 2.8s ease-out forwards;
 }
 
-.butterfly-click.second {
-  animation-delay: 0.04s;
-  font-size: 14px;
-}
-
-@keyframes butterfly-fly {
+@keyframes butterfly-neon-fly {
   0% {
     opacity: 0;
-    transform: translate(0, 0) scale(0.5) rotate(-15deg);
+    transform: translate(0, 0) scale(0.35) rotate(0deg);
   }
-  15% { opacity: 1; }
+  12% {
+    opacity: 1;
+    transform: translate(0, -10px) scale(1.1) rotate(8deg);
+  }
+  65% {
+    opacity: 1;
+  }
   100% {
     opacity: 0;
-    transform: translate(var(--fly-x), -55px) scale(0.8) rotate(25deg);
+    transform:
+      translate(var(--fly-x), var(--fly-y))
+      scale(0.75)
+      rotate(var(--fly-rotate));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .butterfly-click {
+    display: none !important;
+    animation: none !important;
   }
 }
