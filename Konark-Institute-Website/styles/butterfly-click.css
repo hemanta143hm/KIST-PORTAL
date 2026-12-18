@@ -3,33 +3,25 @@
   z-index: 999999;
   pointer-events: none;
   user-select: none;
-  font-size: 23px;
   line-height: 1;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
   filter:
     drop-shadow(0 0 5px var(--neon-colour))
     drop-shadow(0 0 12px var(--neon-colour));
-  animation: butterfly-neon-fly 2.8s ease-out forwards;
+  animation: butterfly-neon-fly 1.65s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
 
 @keyframes butterfly-neon-fly {
   0% {
     opacity: 0;
-    transform: translate(0, 0) scale(0.35) rotate(0deg);
+    transform: translate(0, 0) scale(0.65) rotate(-12deg);
   }
-  12% {
-    opacity: 1;
-    transform: translate(0, -10px) scale(1.1) rotate(8deg);
-  }
-  65% {
+  10% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform:
-      translate(var(--fly-x), var(--fly-y))
-      scale(0.75)
-      rotate(var(--fly-rotate));
+    transform: translate(var(--fly-x), var(--fly-y)) scale(1) rotate(25deg);
   }
 }
 
