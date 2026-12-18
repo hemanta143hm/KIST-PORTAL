@@ -44,8 +44,8 @@ export async function handleStep14({request,env,path,corsHeaders,verifyAuthToken
   if(!user) return json({success:false,message:'Unauthorized.'},401,corsHeaders);
 
   const student=await env.DB.prepare(
-    'SELECT * FROM d1_student WHERE user_id=? OR id=? LIMIT 1'
-  ).bind(user.userId,user.userId).first();
+    "SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1"
+  ).bind(user.userId).first();
   const activeStudent=student &&
     String(student.student_status||student.status||'').toUpperCase()==='ACTIVE';
 

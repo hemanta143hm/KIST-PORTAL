@@ -17,26 +17,26 @@ const KIST_BRAND = {
 
   // Central configurable asset paths (Safe legitimate defaults)
   paths: {
-    KIST_LOGO: 'assets/images/branding/kist-logo.png',
-    KIST_LOGO_SVG: 'assets/logos/kist_logo.svg',
-    KIST_CAMPUS_BACKGROUND: 'assets/images/branding/kist-campus.jpg',
-    KIST_CAMPUS_HERO: 'assets/images/branding/kist-campus-hero.jpg',
+    KIST_LOGO: 'assets/images/kist_logo.svg',
+    KIST_LOGO_SVG: 'assets/images/kist_logo.svg',
+    KIST_CAMPUS_BACKGROUND: 'assets/images/kist_campus.svg',
+    KIST_CAMPUS_HERO: 'assets/images/kist_campus.svg',
     KIST_CAMPUS_SVG: 'assets/images/kist_campus.svg',
     KIST_FAVICON: 'assets/images/branding/kist-favicon.png',
   },
 
   // Legitimate default fallback assets
   fallbacks: {
-    logo: 'assets/images/branding/kist-logo.png',
-    logoSvg: 'assets/logos/kist_logo.svg',
-    campus: 'assets/images/branding/kist-campus.jpg',
+    logo: 'assets/images/kist_logo.svg',
+    logoSvg: 'assets/images/kist_logo.svg',
+    campus: 'assets/images/kist_campus.svg',
     campusSvg: 'assets/images/kist_campus.svg',
     favicon: 'assets/images/branding/kist-favicon.png',
   },
 
   // Supported formats per Part 20 specifications
   supportedFormats: {
-    logo: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'],
+    logo: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'],
     campus: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'],
   },
 

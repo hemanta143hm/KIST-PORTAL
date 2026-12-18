@@ -35,15 +35,15 @@
         tagline: 'Learn • Innovate • Grow',
       },
       paths: {
-        KIST_LOGO: 'assets/images/branding/kist-logo.png',
-        KIST_LOGO_SVG: 'assets/logos/kist_logo.svg',
-        KIST_CAMPUS_BACKGROUND: 'assets/images/branding/kist-campus.jpg',
-        KIST_CAMPUS_HERO: 'assets/images/branding/kist-campus-hero.jpg',
+        KIST_LOGO: 'assets/images/kist_logo.svg',
+        KIST_LOGO_SVG: 'assets/images/kist_logo.svg',
+        KIST_CAMPUS_BACKGROUND: 'assets/images/kist_campus.svg',
+        KIST_CAMPUS_HERO: 'assets/images/kist_campus.svg',
         KIST_FAVICON: 'assets/images/branding/kist-favicon.png',
       },
       fallbacks: {
-        logo: 'assets/images/branding/kist-logo.png',
-        campus: 'assets/images/branding/kist-campus.jpg',
+        logo: 'assets/images/kist_logo.svg',
+        campus: 'assets/images/kist_campus.svg',
         favicon: 'assets/images/branding/kist-favicon.png',
       },
     };

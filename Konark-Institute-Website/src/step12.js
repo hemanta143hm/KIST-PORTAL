@@ -27,8 +27,8 @@ export async function handleStep12({request,env,path,url,corsHeaders,verifyAuthT
  const user=await verifyAuthToken(request.headers.get('Authorization')||request.headers.get('x-kist-token'),env);
  if(!user)return json({success:false,message:'Unauthorized.'},401,corsHeaders);
  const db=env.DB,owner=OWNER(user),staff=STAFF(user),key=user.userKey||user.userId,now=stamp(),{page,limit,offset}=pageArgs(url);
- const student=user.role==='STUDENT'?await getOne(db,'SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1',user.userId,key):null;
- const faculty=staff&&!owner?await getOne(db,'SELECT * FROM d1_faculty WHERE user_id IN (?,?) LIMIT 1',user.userId,key):null;
+ const student=user.role==='STUDENT'?await getOne(db,"SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1",user.userId):null;
+ const faculty=staff&&!owner?await getOne(db,"SELECT * FROM d1_faculty WHERE user_id=? AND status='ACTIVE' LIMIT 1",user.userId):null;
  const studentUserId=student?.user_id||user.userId,facultyUserId=faculty?.user_id||user.userId;
  const notificationAllowed=async(recipientId,type='SYSTEM')=>{
   if(!recipientId)return false;

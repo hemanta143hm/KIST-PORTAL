@@ -190,7 +190,14 @@ const api = {
       ) {
         const cachedUser = localStorage.getItem(API_CONFIG.userKey);
         if (cachedUser) {
-          return { success: true, user: JSON.parse(cachedUser) };
+          try {
+            const parsedUser = JSON.parse(cachedUser);
+            if (parsedUser && typeof parsedUser === 'object' && !Array.isArray(parsedUser)) {
+              return { success: true, user: parsedUser };
+            }
+          } catch (cacheError) {
+            console.warn('[API] Ignoring invalid cached user data.');
+          }
         }
       }
 
@@ -1730,7 +1737,27 @@ const api = {
     const url = /^https?:\/\//i.test(endpoint) ? endpoint : new URL(cleanEndpoint, `${API_CONFIG.baseUrl}/`).toString();
     const token = this.getToken();
     if (!token) { const error = new Error('Your session has expired. Please sign in again.'); error.status = 401; throw error; }
-    const response = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: '*/*' }, credentials: 'omit' });
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 120000) : null;
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: '*/*' },
+        credentials: 'omit',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (downloadError) {
+      if (downloadError && downloadError.name === 'AbortError') {
+        const timeoutError = new Error('The download timed out. Please retry.');
+        timeoutError.status = 504;
+        throw timeoutError;
+      }
+      throw downloadError;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
     if (!response.ok) {
       const raw = await response.text().catch(() => ''); let message = `Download failed with status ${response.status}`;
       try { const payload = JSON.parse(raw); if (payload.message) message = payload.message; } catch (_) { if (raw) message = raw.slice(0, 300); }

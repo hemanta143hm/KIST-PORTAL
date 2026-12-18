@@ -98,6 +98,7 @@
             <span>My Profile</span>
           </a>
         </li>
+        <li class="sidebar-item"><a href="social.html" class="sidebar-link"><span class="sidebar-icon">👥</span><span>Student Social</span></a></li>
         <li class="sidebar-item">
           <a href="academic.html" class="sidebar-link">
             <span class="sidebar-icon">🏛️</span>
@@ -675,6 +676,8 @@
 
       const loadingEl = document.getElementById('dashboard-loading');
       const contentEl = document.getElementById('dashboard-content');
+      const token = window.auth.getToken() || api.getToken();
+      let dashboardLoaded = false;
 
       try {
         // Fetch Live Student Profile from /api/students/me
@@ -743,6 +746,7 @@
           // Card 4: Academic Year
           document.getElementById('card4-academic-year').textContent = ctx.academicYear || '2026-27';
           document.getElementById('card4-batch').textContent = s.batch || '2024-2028';
+          dashboardLoaded = true;
 
           // Fetch subjects via /api/students/me/subjects
           loadSubjects(ctx);
@@ -765,8 +769,13 @@
       } catch (err) {
         showError(err.message || 'Error connecting to student portal service.');
       } finally {
-        loadingEl.style.display = 'none';
-        contentEl.style.display = 'block';
+        if (dashboardLoaded) {
+          loadingEl.style.display = 'none';
+          contentEl.style.display = 'block';
+        } else {
+          contentEl.style.display = 'none';
+          loadingEl.style.display = 'block';
+        }
       }
 
       async function loadNotices() {
@@ -879,13 +888,20 @@
       }
 
       function showError(msg) {
-        loadingEl.innerHTML = `
-          <div style="padding: 2rem; background-color: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: var(--radius-md); max-width: 480px; margin: 2rem auto;">
-            <div style="font-size: 2rem; margin-bottom: 0.5rem;">⚠️</div>
-            <h4 style="margin: 0 0 0.5rem; color: var(--color-danger);">Unable to Load Student Dashboard</h4>
-            <p style="margin: 0; color: var(--text-muted); font-size: 0.875rem;">${msg}</p>
-          </div>
-        `;
+        loadingEl.textContent = '';
+        const box = document.createElement('div');
+        box.style.cssText = 'padding:2rem;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);border-radius:var(--radius-md);max-width:480px;margin:2rem auto;';
+        const icon = document.createElement('div');
+        icon.textContent = '⚠️';
+        icon.style.cssText = 'font-size:2rem;margin-bottom:.5rem;';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Unable to Load Student Dashboard';
+        heading.style.cssText = 'margin:0 0 .5rem;color:var(--color-danger);';
+        const message = document.createElement('p');
+        message.textContent = String(msg || 'Please check your connection and try again.');
+        message.style.cssText = 'margin:0;color:var(--text-muted);font-size:.875rem;';
+        box.append(icon, heading, message);
+        loadingEl.appendChild(box);
       }
 
       // Fetch unread notification count

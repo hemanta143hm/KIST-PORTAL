@@ -180,7 +180,7 @@
                   <!-- Change Logo Button & Input -->
                   <div class="form-group" style="margin-bottom: 0.75rem;">
                     <label style="font-weight: 700; color: #334155; font-size: 0.85rem; display: block; margin-bottom: 0.35rem;">[Change Logo]</label>
-                    <input type="file" id="upload-logo-input" accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml" onchange="previewSelectedFile('logo')" style="font-size: 0.8125rem; padding: 0.45rem; width: 100%; background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px;">
+                    <input type="file" id="upload-logo-input" accept="image/png,image/jpeg,image/webp" onchange="previewSelectedFile('logo')" style="font-size: 0.8125rem; padding: 0.45rem; width: 100%; background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px;">
                     
                     <div style="margin-top: 0.5rem; font-size: 0.75rem; color: #64748b; background: #f1f5f9; padding: 0.4rem 0.6rem; border-radius: 4px;">
                       <strong>Supported:</strong><br>
@@ -441,8 +441,8 @@
 
       const file = inputEl.files[0];
       const validTypes = assetType === 'logo'
-        ? ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml', 'image/webp']
-        : ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+        ? ['image/png', 'image/jpeg', 'image/webp']
+        : ['image/jpeg', 'image/png', 'image/webp'];
 
       if (!validTypes.includes(file.type)) {
         alert(`Invalid file type: ${file.type || 'Unknown'}. Supported: ${validTypes.join(', ')}`);

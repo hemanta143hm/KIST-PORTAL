@@ -22,8 +22,8 @@ export async function handleStep11({request,env,path,url,corsHeaders,verifyAuthT
  const roots=['/api/study-materials','/api/library'];const studentMaterialsAlias=path==='/api/students/me/materials';if(!studentMaterialsAlias&&!roots.some(r=>path===r||path.startsWith(r+'/')))return null;
  const user=await verifyAuthToken(request.headers.get('Authorization')||request.headers.get('x-kist-token'),env);if(!user)return json({success:false,message:'Unauthorized.'},401,corsHeaders);
  const owner=OWNER(user),staff=STAFF(user),key=user.userKey||user.userId,now=stamp();
- const student=user.role==='STUDENT'?await env.DB.prepare('SELECT * FROM d1_student WHERE user_id IN (?,?) LIMIT 1').bind(user.userId,key).first():null;
- const faculty=staff?await env.DB.prepare('SELECT * FROM d1_faculty WHERE user_id IN (?,?) LIMIT 1').bind(user.userId,key).first():null;
+ const student=user.role==='STUDENT'?await env.DB.prepare("SELECT * FROM d1_student WHERE user_id=? AND status='ACTIVE' AND student_status='ACTIVE' LIMIT 1").bind(user.userId).first():null;
+ const faculty=staff?await env.DB.prepare("SELECT * FROM d1_faculty WHERE user_id=? AND status='ACTIVE' LIMIT 1").bind(user.userId).first():null;
  const studentCanAccessMaterial=async row=>{
   if(!student||row.visibility!=='PUBLISHED'||row.status!=='ACTIVE'||student.program_id!==row.program_id||student.branch_id!==row.branch_id||student.academic_year_id!==row.academic_year_id||student.semester_id!==row.semester_id)return false;
   if(row.assignment_id){

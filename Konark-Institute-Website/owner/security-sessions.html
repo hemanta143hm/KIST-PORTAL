@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b2545">
+  <title>Active Sessions | KIST Digital College Portal</title>
+  <link rel="stylesheet" href="../styles/style.css">
+  <link rel="stylesheet" href="../styles/components.css">
+  <link rel="stylesheet" href="../styles/responsive.css">
+  <link rel="stylesheet" href="../styles/security-sessions.css">
+</head>
+<body data-kist-role="OWNER">
+  <div class="portal-layout">
+    <aside class="portal-sidebar" id="portal-sidebar">
+      <div class="sidebar-header">
+        <img src="../assets/logos/kist_logo.svg" alt="KIST Logo" width="36" height="36" style="border-radius:var(--radius-sm)">
+        <div><div class="sidebar-brand-name">KIST Portal</div><div class="sidebar-brand-sub">Owner Portal</div></div>
+      </div>
+      <ul class="sidebar-nav">
+        <li class="sidebar-item"><a class="sidebar-link" href="dashboard.html"><span class="sidebar-icon">📊</span><span>Dashboard</span></a></li>
+        <li class="sidebar-item"><a class="sidebar-link" href="settings.html"><span class="sidebar-icon">⚙️</span><span>Account Settings</span></a></li>
+        <li class="sidebar-item"><a class="sidebar-link active" href="security-sessions.html"><span class="sidebar-icon">🔐</span><span>Active Sessions</span></a></li>
+      </ul>
+      <div class="sidebar-footer"><a href="#" class="sidebar-link" data-action="logout" style="color:#fca5a5"><span class="sidebar-icon">🚪</span><span>Logout</span></a></div>
+    </aside>
+    <div class="portal-main">
+      <header class="portal-topbar">
+        <div class="portal-topbar-left"><button class="mobile-sidebar-toggle" id="btn-toggle-sidebar" aria-label="Toggle sidebar">☰</button><h1 class="portal-page-title">Account Security</h1></div>
+        <div class="portal-topbar-right"><button id="theme-toggle" class="btn btn-sm btn-outline">🌙 Dark</button><span class="user-badge-pill"><span class="user-name-text" data-user-name>Owner</span><span class="badge badge-role">OWNER</span></span><button class="btn btn-sm btn-danger" data-action="logout">Logout</button></div>
+      </header>
+      <main class="portal-content">
+        <div class="kist-session-page">
+          <section class="kist-session-hero">
+            <h2>🔐 Your active sign-in sessions</h2>
+            <p>Review devices currently signed in to your KIST Portal account. You can sign out an unfamiliar device or securely end every other session while keeping this device signed in.</p>
+          </section>
+          <div id="session-notice" class="kist-session-notice info" role="status" aria-live="polite" hidden></div>
+          <div class="kist-session-toolbar">
+            <div><strong><span id="session-count">0</span></strong> active session record(s)</div>
+            <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+              <button id="refresh-sessions" type="button" class="btn btn-outline">↻ Refresh</button>
+              <button id="revoke-other-sessions" type="button" class="btn btn-danger" disabled>Sign out all other devices</button>
+            </div>
+          </div>
+          <section id="session-list" class="kist-session-list" aria-live="polite" aria-busy="true">
+            <div class="kist-session-loading">Loading active sessions…</div>
+          </section>
+          <p class="kist-session-footer">Security tip: If you do not recognize a device, sign it out and change your password. The current session is never included in the “sign out all other devices” action. Session information is supplied by the secure KIST Worker API.</p>
+          <p style="margin-top:1.25rem"><a class="btn btn-outline" href="settings.html">← Back to Account Settings</a></p>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../config/api-config.js"></script>
+  <script src="../scripts/api.js"></script>
+  <script src="../scripts/auth.js"></script>
+  <script src="../scripts/app.js"></script>
+  <script src="../scripts/security-sessions.js"></script>
+</body>
+</html>
