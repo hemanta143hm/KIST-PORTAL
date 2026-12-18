@@ -11,6 +11,14 @@
       "migrations_dir": "migrations"
     }
   ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_id": "159705ff-0d1f-480c-ac86-e9949fb82084"
+      }
+    ]
+  },
   "vars": {
     "ENVIRONMENT": "production",
     "ALLOWED_ORIGINS": "https://kist-college-website.pages.dev",
