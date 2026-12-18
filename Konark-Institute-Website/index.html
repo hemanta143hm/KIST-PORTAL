@@ -319,6 +319,50 @@
       </div>
     </section>
 
+
+    <!-- Public Student Leaderboard -->
+    <style>
+      .home-leaderboard{padding:4rem 0;background:linear-gradient(145deg,#07152d,#101b3b);color:#fff}
+      .home-leaderboard .lb-heading{text-align:center;max-width:700px;margin:0 auto 2rem}
+      .home-leaderboard .lb-heading p{color:#b8c7e6}
+      .lb-panel{max-width:950px;margin:auto;background:rgba(255,255,255,.07);border:1px solid rgba(103,232,249,.22);border-radius:22px;padding:1.2rem;box-shadow:0 15px 45px rgba(0,0,0,.2)}
+      .lb-list{display:grid;gap:.75rem}
+      .lb-item{display:flex;align-items:center;gap:1rem;padding:1rem;border:1px solid rgba(255,255,255,.1);border-radius:15px;background:rgba(255,255,255,.055);min-width:0}
+      .lb-rank{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:rgba(34,211,238,.13);color:#67e8f9;font-weight:800;flex-shrink:0}
+      .lb-item:nth-child(1) .lb-rank{background:linear-gradient(135deg,#facc15,#f59e0b);color:#261900}
+      .lb-item:nth-child(2) .lb-rank{background:linear-gradient(135deg,#e5e7eb,#94a3b8);color:#172033}
+      .lb-item:nth-child(3) .lb-rank{background:linear-gradient(135deg,#fb923c,#b45309);color:#fff}
+      .lb-avatar{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#0891b2,#7c3aed);font-weight:800;flex-shrink:0}
+      .lb-info{flex:1;min-width:0}
+      .lb-info strong{display:block;overflow-wrap:anywhere}
+      .lb-info small{display:block;color:#b8c7e6;margin-top:3px}
+      .lb-points{text-align:right;white-space:nowrap}
+      .lb-points strong{display:block;color:#67e8f9;font-size:1.1rem}
+      .lb-points small{color:#b8c7e6}
+      .lb-profile{display:inline-block;color:#67e8f9;font-size:.82rem;margin-top:5px;text-decoration:underline}
+      .lb-status{text-align:center;color:#cbd5e1;padding:1.5rem}
+      .lb-footer{text-align:center;margin-top:1.4rem}
+      .lb-footer a{display:inline-block;padding:.8rem 1.3rem;border-radius:12px;background:linear-gradient(100deg,#0891b2,#7c3aed);color:white;text-decoration:none;font-weight:700}
+      @media(max-width:520px){.home-leaderboard{padding:2.8rem 0}.lb-panel{padding:.7rem}.lb-item{gap:.65rem;padding:.75rem}.lb-rank{width:34px;height:34px}.lb-avatar{width:36px;height:36px}.lb-points strong{font-size:.95rem}}
+    </style>
+    <section class="home-leaderboard" id="student-leaderboard">
+      <div class="container">
+        <div class="lb-heading">
+          <span style="color:#67e8f9;font-weight:700;letter-spacing:2px">KIST STUDENT ACHIEVEMENTS</span>
+          <h2 style="color:#fff;margin:.6rem 0">🏆 Student Leaderboard</h2>
+          <p>Discover the top-performing students of our learning community. Rankings update from Study Zone activity.</p>
+        </div>
+        <div class="lb-panel">
+          <div id="home-leaderboard-list" class="lb-list" aria-live="polite">
+            <div class="lb-status">Loading student rankings…</div>
+          </div>
+          <div class="lb-footer">
+            <a href="student/leaderboard.html">View Full Leaderboard →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Campus & Contact Section -->
     <section id="contact" style="padding: 3.5rem 0; background-color: var(--bg-surface);">
       <div class="container">
@@ -437,5 +481,65 @@
   <script src="scripts/brand.js"></script>
   <script src="scripts/animations.js"></script>
   <script src="scripts/app.js"></script>
+
+<script>
+(() => {
+  const root = document.getElementById('home-leaderboard-list');
+  if (!root) return;
+
+  const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[c]));
+
+  const loadHomeLeaderboard = async () => {
+    try {
+      const base = String(window.KIST_API_BASE_URL || '').replace(/\/+$/, '');
+      const response = await fetch(base + '/api/study/leaderboard');
+      if (!response.ok) throw new Error('Leaderboard service unavailable');
+
+      const result = await response.json();
+      const rows = result.data || result.leaderboard || [];
+
+      if (!rows.length) {
+        root.innerHTML = '<div class="lb-status">No leaderboard entries yet. Start learning in Study Zone to appear here!</div>';
+        return;
+      }
+
+      root.innerHTML = rows.slice(0, 10).map(student => {
+        const name = escapeHTML(student.name || 'Student');
+        const program = escapeHTML(student.program || 'KIST Student');
+        const branch = escapeHTML(student.branch || '');
+        const points = Number(student.points || 0);
+        const rank = Number(student.rank || 0);
+        const initials = escapeHTML(name.trim().split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase());
+        const profileId = student.studentId
+          ? 'student/public-profile.html?studentId=' + encodeURIComponent(student.studentId)
+          : '';
+
+        return `
+          <article class="lb-item">
+            <div class="lb-rank">${rank <= 3 ? ['🥇','🥈','🥉'][rank - 1] : '#' + rank}</div>
+            <div class="lb-avatar" aria-hidden="true">${initials || '👤'}</div>
+            <div class="lb-info">
+              <strong>${name}</strong>
+              <small>${program}${branch ? ' · ' + branch : ''}</small>
+              ${profileId ? `<a class="lb-profile" href="${profileId}">View Profile →</a>` : ''}
+            </div>
+            <div class="lb-points">
+              <strong>${points.toLocaleString('en-IN')}</strong>
+              <small>Points</small>
+            </div>
+          </article>`;
+      }).join('');
+    } catch (error) {
+      root.innerHTML = '<div class="lb-status">Leaderboard is temporarily unavailable. Please try again later.</div>';
+      console.error('Home leaderboard:', error);
+    }
+  };
+
+  loadHomeLeaderboard();
+})();
+</script>
+
 </body>
 </html>
