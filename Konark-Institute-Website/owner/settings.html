@@ -510,14 +510,11 @@
       statusEl.style.color = '#1e40af';
       statusEl.textContent = `Uploading ${assetType} to Google Drive...`;
 
-      const imageBase64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Failed to read image file.'));
-        reader.readAsDataURL(file);
-      });
+      const uploadData = new FormData();
+      uploadData.append('assetType', assetType);
+      uploadData.append('file', file, file.name);
 
-      const res = await api.post('/api/brand/upload', { assetType, imageBase64 });
+      const res = await api.post('/api/brand/upload', uploadData);
       if (!res || !res.success || !res.path) {
         throw new Error(res?.message || 'Upload was not confirmed by the server.');
       }

@@ -207,16 +207,18 @@
       }
 
       if (data.paths) {
-        if (data.isCustom && data.isCustom.logo) {
+        if (data.isCustom && data.isCustom.logo && data.paths.KIST_LOGO) {
           custom.logo = data.paths.KIST_LOGO;
-        } else if (!custom.logo) {
-          custom.logo = data.paths.KIST_LOGO;
+        } else {
+          delete custom.logo;
         }
-        if (data.isCustom && data.isCustom.campus) {
+
+        if (data.isCustom && data.isCustom.campus && data.paths.KIST_CAMPUS_BACKGROUND) {
           custom.campus = data.paths.KIST_CAMPUS_BACKGROUND;
-        } else if (!custom.campus) {
-          custom.campus = data.paths.KIST_CAMPUS_BACKGROUND;
+        } else {
+          delete custom.campus;
         }
+
         changed = true;
       }
 

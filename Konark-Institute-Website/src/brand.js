@@ -91,33 +91,29 @@ export async function handleBrandRoutes({ request, env, path, corsHeaders, verif
     }
 
     try {
-      const body = await request.json();
-      const type = body.assetType;
+      const body = await request.formData();
+      const type = body.get('assetType');
+      const imageFile = body.get('file');
+
       if (!['logo', 'campus'].includes(type)) {
         return jsonResponse({ success: false, message: 'Invalid branding asset type.' }, 400, corsHeaders);
       }
 
-      const match = String(body.imageBase64 || '').match(
-        /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/
-      );
-      if (!match) {
+      if (!imageFile || typeof imageFile.arrayBuffer !== 'function') {
+        return jsonResponse({ success: false, message: 'Please select an image file.' }, 400, corsHeaders);
+      }
+
+      const mimeType = imageFile.type;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) {
         return jsonResponse({ success: false, message: 'Only PNG, JPEG and WebP images are allowed.' }, 400, corsHeaders);
       }
 
-      const mimeType = match[1];
-      const base64 = match[2].replace(/\s/g, '');
       const maxBytes = type === 'logo' ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
-
-      if (base64.length > Math.ceil(maxBytes * 4 / 3) + 8) {
+      if (imageFile.size <= 0 || imageFile.size > maxBytes) {
         return jsonResponse({ success: false, message: 'Image exceeds the allowed file size.' }, 413, corsHeaders);
       }
 
-      const binary = atob(base64);
-      if (binary.length > maxBytes) {
-        return jsonResponse({ success: false, message: 'Image exceeds the allowed file size.' }, 413, corsHeaders);
-      }
-
-      const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+      const bytes = new Uint8Array(await imageFile.arrayBuffer());
       const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1];
       const fileName = `kist-${type}.${extension}`;
       const metadata = { name: fileName };
