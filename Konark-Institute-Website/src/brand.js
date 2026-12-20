@@ -17,7 +17,11 @@ async function getDriveToken(env) {
     body
   });
 
-  if (!response.ok) throw new Error('Google Drive authentication failed.');
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Google OAuth refresh failed:', response.status, detail);
+    throw new Error('Google Drive authentication failed. Check Worker logs for OAuth error.');
+  }
   const data = await response.json();
   if (!data.access_token) throw new Error('Google Drive access token missing.');
   return data.access_token;
